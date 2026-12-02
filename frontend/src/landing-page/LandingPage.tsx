@@ -44,7 +44,7 @@ function LandingPage() {
                     </Typography>
                     <img
                         src={landingpage1}
-                        alt="Different maps aggregated into one"
+                        alt="Different maps aggregated into one."
                         className={css.aboutUsImg}
                     />
                     <Typography variant="h6" component="p" className={css.subtitle}>
