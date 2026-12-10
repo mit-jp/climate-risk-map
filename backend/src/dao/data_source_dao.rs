@@ -77,13 +77,13 @@ impl<'c> Table<'c, DataSource> {
             "UPDATE map_visualization SET default_source = NULL WHERE default_source = $1",
             id
         )
-        .execute(&mut transaction)
+        .execute(&mut *transaction)
         .await?;
         sqlx::query!("DELETE FROM data WHERE source = $1", id)
-            .execute(&mut transaction)
+            .execute(&mut *transaction)
             .await?;
         sqlx::query!("DELETE FROM data_source WHERE id = $1", id)
-            .execute(&mut transaction)
+            .execute(&mut *transaction)
             .await?;
         transaction.commit().await
     }
