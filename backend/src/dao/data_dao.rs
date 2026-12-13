@@ -422,10 +422,10 @@ impl<'c> Table<'c, Data> {
             WHERE dataset = $1",
             dataset
         )
-        .execute(&mut transaction)
+        .execute(&mut *transaction)
         .await?;
         let result = sqlx::query!("DELETE FROM data WHERE dataset = $1", dataset)
-            .execute(&mut transaction)
+            .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
         Ok(result)
