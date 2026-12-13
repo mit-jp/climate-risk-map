@@ -13,14 +13,17 @@ use std::sync::{Arc, Mutex};
 /// The migrations directory, compiled into the binary.
 static MIGRATOR: Migrator = sqlx::migrate!();
 
-/// Only the dev server's .env sets this, so `reset` can't wipe any other database.
+/// Only the dev server's .env sets this, so `dangerously-reset-database` can't wipe any other database.
 const ALLOW_RESET_VAR: &str = "ALLOW_DATABASE_RESET";
 
-const USAGE: &str = "usage: climate_risk_map [migrate|reset]
+const USAGE: &str = "usage: climate_risk_map [migrate|dangerously-reset-database]
 
-  (no command)  run the server
-  migrate       apply pending migrations, then exit
-  reset         drop the database, recreate it and migrate, then exit";
+  (no command)
+      run the server
+  migrate
+      apply pending migrations, then exit
+  dangerously-reset-database
+      drop the database, recreate it and migrate, then exit";
 
 #[actix_web::main]
 async fn main() -> ExitCode {
@@ -28,7 +31,7 @@ async fn main() -> ExitCode {
     let result = match command.as_deref() {
         None => serve().await.map_err(Into::into),
         Some("migrate") => migrate().await,
-        Some("reset") => reset().await,
+        Some("dangerously-reset-database") => reset().await,
         Some(_) => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

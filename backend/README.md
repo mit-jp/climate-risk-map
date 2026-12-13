@@ -24,7 +24,7 @@ Environment variables overwrite anything in the `.env` file. The `.env` file is 
 
 `sqlx migrate run` to run a new migration.
 
-The servers don't have sqlx-cli. The migrations are compiled into the backend binary, and each deploy runs `climate_risk_map migrate` (`climate_risk_map reset` on dev, which drops and rebuilds the database and only works where `ALLOW_DATABASE_RESET=true`, which only dev's `.env` sets).
+The servers don't have sqlx-cli. The migrations are compiled into the backend binary, and each deploy runs `climate_risk_map migrate` (`climate_risk_map dangerously-reset-database` on dev, which drops and rebuilds the database and only works where `ALLOW_DATABASE_RESET=true`, which only dev's `.env` sets).
 
 ## Build and run
 
