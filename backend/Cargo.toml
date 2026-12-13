@@ -3,8 +3,6 @@ authors = ["Cypress Frankenfeld <iamcypress@gmail.com>"]
 edition = "2018"
 name = "climate_risk_map"
 version = "0.1.0"
-# sqlx 0.9 needs at least this.
-rust-version = "1.94"
 license = "GPL-3.0-or-later"
 
 [dependencies]
