@@ -129,9 +129,9 @@ jobs:
 
   deploy-development:
     if: github.event_name == 'pull_request'
-    # One dev deploy at a time; later ones wait their turn rather than
-    # competing. deploy.sh resets the database on every deploy, so each one
-    # starts from a clean state whatever ran before it.
+    # Run dev deploys one at a time. Two at once interleave on the server: one
+    # drops the database while the other is still migrating it, and the
+    # backend can come up on one PR's build against another PR's schema.
     concurrency:
       group: deploy-development
       cancel-in-progress: false
