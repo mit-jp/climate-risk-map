@@ -74,7 +74,7 @@ jobs:
       - name: tar files to keep permissions
         run: |
           mv target/release/climate_risk_map ./
-          tar -cvf backend.tar climate_risk_map migrations deploy.sh
+          tar -cvf backend.tar climate_risk_map migrations
         working-directory: backend
 
       - uses: actions/upload-artifact@v4
@@ -161,15 +161,20 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          command_timeout: 30m
-          script: ~/builds/${{ github.event.pull_request.head.sha }}/backend/deploy.sh development ~/builds/${{ github.event.pull_request.head.sha }}
+          # Open PRs can carry migrations that conflict with each other, so
+          # dev's database is rebuilt from this build's migrations each time.
+          script: >
+            systemctl --user stop container-crm_backend.service &&
+            ln -snf ~/builds/${{ github.event.pull_request.head.sha }} ~/climate-risk-map &&
+            podman run --rm -v ~/climate-risk-map/backend:/opt/climate-risk-map/backend:Z --tz=America/New_York --env-file=$HOME/.env --pod=crm_pod sqlx database reset -y &&
+            systemctl --user start container-crm_backend.service
 
   deploy-production:
     if: github.event_name == 'push'
     environment:
       name: production
       url: https://est.mit.edu
-    # Queue production deploys rather than cancelling one mid-migration.
+    # Run production deploys one at a time, so two never migrate at once.
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -201,5 +206,8 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          command_timeout: 30m
-          script: ~/builds/${{ github.sha }}/backend/deploy.sh production ~/builds/${{ github.sha }}
+          script: >
+            systemctl --user stop container-crm_backend.service &&
+            ln -snf ~/builds/${{ github.sha }} ~/climate-risk-map &&
+            podman run --rm -v ~/climate-risk-map/backend:/opt/climate-risk-map/backend:Z --tz=America/New_York --env-file=$HOME/.env --pod=crm_pod sqlx migrate run &&
+            systemctl --user start container-crm_backend.service
