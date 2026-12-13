@@ -43,10 +43,10 @@ impl<'c> Table<'c, DataCategory> {
             "DELETE FROM map_visualization_collection WHERE category = $1",
             id
         )
-        .execute(&mut transaction)
+        .execute(&mut *transaction)
         .await?;
         let result = sqlx::query!("DELETE FROM data_category WHERE id = $1", id)
-            .execute(&mut transaction)
+            .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
         Ok(result)
