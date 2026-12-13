@@ -221,7 +221,7 @@ mod tests {
     use sqlx::{PgPool, Row};
     use std::sync::{Arc, Mutex};
 
-    async fn count(pool: &PgPool, query: &str, id: i32) -> i64 {
+    async fn count(pool: &PgPool, query: &'static str, id: i32) -> i64 {
         sqlx::query(query)
             .bind(id)
             .fetch_one(pool)
