@@ -66,19 +66,19 @@ async fn delete(
         AND map_visualization.dataset = $1",
         id
     )
-    .execute(&mut tx)
+    .execute(&mut *tx)
     .await
     .map_err(Error)?;
     sqlx::query!("DELETE FROM map_visualization WHERE dataset = $1", id)
-        .execute(&mut tx)
+        .execute(&mut *tx)
         .await
         .map_err(Error)?;
     sqlx::query!("DELETE FROM data WHERE dataset = $1", id)
-        .execute(&mut tx)
+        .execute(&mut *tx)
         .await
         .map_err(Error)?;
     sqlx::query!("DELETE FROM dataset WHERE id = $1", id)
-        .execute(&mut tx)
+        .execute(&mut *tx)
         .await
         .map_err(Error)?;
     tx.commit().await.map_err(Error)?;
@@ -120,7 +120,7 @@ mod tests {
         .unwrap();
     }
 
-    async fn count(pool: &PgPool, query: &str, id: i32) -> i64 {
+    async fn count(pool: &PgPool, query: &'static str, id: i32) -> i64 {
         sqlx::query_scalar(query)
             .bind(id)
             .fetch_one(pool)
