@@ -36,6 +36,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v3
+      # sqlx 0.6.3 (sqlx-cli and the backend's own dependency) doesn't compile
+      # on Rust 1.100 or later. 1.99.1 is the last version CI built it with.
+      # Remove this once the backend is on sqlx 0.8.
+      - name: Pin Rust
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
       - name: ⚡ Cache dependencies
         uses: actions/cache@v4
         with:
