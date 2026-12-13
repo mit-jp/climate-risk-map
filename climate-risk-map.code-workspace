@@ -9,9 +9,6 @@
     {
       "path": ".github",
     },
-    {
-      "path": "infra",
-    },
   ],
   "settings": {
     "cSpell.words": [
@@ -90,7 +87,7 @@
       "statusBar.inactiveBackground": "#007fff"
     },
     "peacock.color": "#007fff",
-    "jest.disabledWorkspaceFolders": ["backend", ".github", "infra"],
+    "jest.disabledWorkspaceFolders": ["backend", ".github"],
     "[typescriptreact]": {
       "editor.defaultFormatter": "esbenp.prettier-vscode",
     },
