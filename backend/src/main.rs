@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 /// The migrations directory, compiled into the binary.
 static MIGRATOR: Migrator = sqlx::migrate!();
 
-/// Only the dev server sets this, so `reset` can't wipe any other database.
+/// Only the dev server's .env sets this, so `reset` can't wipe any other database.
 const ALLOW_RESET_VAR: &str = "ALLOW_DATABASE_RESET";
 
 const USAGE: &str = "usage: climate_risk_map [migrate|reset]
