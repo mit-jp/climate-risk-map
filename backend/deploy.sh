@@ -36,9 +36,8 @@ BACKEND_UNIT=container-crm_backend.service
 DB_CONTAINER=crm_db
 APP_LINK=$HOME/climate-risk-map
 
-# One deploy at a time. If GitHub cancels a deploy job, its shell on the server
-# can keep running for a while; the next deploy waits here for it to finish
-# instead of migrating underneath it.
+# One deploy at a time. The workflow already queues deploys; this also covers a
+# deploy run by hand, or a job whose shell outlives it on the server.
 exec 9>"$HOME/.climate-risk-map-deploy.lock"
 echo "Waiting for any other deploy to finish..."
 flock --wait 1800 9

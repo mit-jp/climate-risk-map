@@ -127,54 +127,18 @@ jobs:
           name: frontend
           path: frontend/build
 
-  # Dev should only ever run the newest PR. If a run for a newer push
-  # already exists (still running or passed), this older one doesn't deploy, so
-  # a slow CI run can't overwrite a newer deploy. Re-running a job by hand
-  # (run_attempt > 1) always deploys.
-  check-newest-pr-run:
-    if: github.event_name == 'pull_request'
-    needs: [build-backend, build-frontend]
-    runs-on: ubuntu-22.04
-    permissions:
-      actions: read
-    outputs:
-      newest: ${{ steps.check.outputs.newest }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          if [ "$RUN_ATTEMPT" -gt 1 ]; then
-            echo "Manual re-run, deploying."
-            echo "newest=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          workflow_id=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)
-          newer=$(gh api "repos/$REPO/actions/workflows/$workflow_id/runs?event=pull_request&per_page=50" \
-            --jq "[.workflow_runs[] | select(.run_number > $RUN_NUMBER and (.conclusion == null or .conclusion == \"success\"))] | length")
-          if [ "$newer" -gt 0 ]; then
-            echo "Skipping deploy: $newer newer PR run(s) will deploy instead."
-            echo "newest=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "newest=true" >> "$GITHUB_OUTPUT"
-          fi
-
   deploy-development:
-    if: needs.check-newest-pr-run.outputs.newest == 'true'
-    # A newer deploy cancels one that's still running, so two never compete.
-    # deploy.sh resets the database on every deploy, so a cancelled one leaves
-    # nothing behind for the next to trip over.
+    if: github.event_name == 'pull_request'
+    # One dev deploy at a time; later ones wait their turn rather than
+    # competing. deploy.sh resets the database on every deploy, so each one
+    # starts from a clean state whatever ran before it.
     concurrency:
       group: deploy-development
-      cancel-in-progress: true
+      cancel-in-progress: false
     environment:
       name: development
       url: https://svante3.mit.edu
-    needs: [check-newest-pr-run]
+    needs: [build-backend, build-frontend]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
