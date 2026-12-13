@@ -1,0 +1,15 @@
+These are the commands needed to nuke a bad entry from the crm_db database
+
+# Get shell inside continer
+podman exec -it crm_db bash
+
+# get to psql interactive cli
+psql -d crm_db -U user
+
+# check that a specific row exists
+select * from map_visualization where id = '105';
+
+
+#nuke the row
+delete from map_visualization where id = '105';
+

@@ -1,0 +1,8 @@
+# stop the web service so it unlocks the database for migrating
+systemctl stop --user container-crm_backend
+
+# delete the whole database and re-migrate it using an ephemeral container built from the sqlx image that we created using the /opt/climate_risk_map_builder/make_sqlx.sh script
+podman run --rm -v ~/climate-risk-map/backend:/opt/climate-risk-map/backend:Z --tz=America/New_York --env-file=$HOME/.env --pod=crm_pod sqlx database reset -y
+
+# start the web service again
+systemctl start --user container-crm_backend

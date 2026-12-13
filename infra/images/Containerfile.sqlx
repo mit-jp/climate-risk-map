@@ -1,0 +1,11 @@
+# Reproduces localhost/sqlx:latest, the image migrations run in, in dev and
+# prod (deploy.sh, container-gallant_mahavira.service, the reset runbook).
+# Same as builder/make_sqlx.sh, but pinned to the sqlx-cli version installed
+# there (0.6.3, matching the sqlx 0.6 crate the backend uses). Unpinned, a
+# rebuild would install the latest sqlx-cli.
+#
+#   podman build -f Containerfile.sqlx -t sqlx .
+FROM docker.io/library/rust:latest
+RUN cargo install sqlx-cli --version 0.6.3 --locked
+WORKDIR /opt/climate-risk-map/backend/
+ENTRYPOINT ["sqlx"]
