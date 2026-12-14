@@ -20,7 +20,7 @@ import { Fragment, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useParams } from 'react-router-dom'
 import { getLegendTitle } from './FullMap'
-import { countyAndStateName, useGeoNames } from './GeoNames'
+import { countyAndStateName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
 import { GeographyType, MapVisualization } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
@@ -153,6 +153,47 @@ type Props = {
     maps: MapVisualization[]
 }
 
+type CsvNames = {
+    counties?: GeoNames
+    states?: GeoNames
+    nations?: GeoNames
+    cities?: GeoNames
+}
+
+/** The map's data as CSV, sorted by id, with name columns that match its geography type. */
+export const dataToCsv = (
+    geographyType: GeographyType,
+    data: Map<GeoId, number>,
+    { counties, states, nations, cities }: CsvNames
+): string => {
+    const withNames = <T extends object>(names: (id: GeoId) => T, columns: (keyof T & string)[]) =>
+        csvFormat(
+            data
+                .sortBy((_, id) => id)
+                .map((value, id) => ({ id, ...names(id), value }))
+                .valueSeq()
+                .toArray(),
+            ['id', ...columns, 'value']
+        )
+    switch (geographyType) {
+        case GeographyType.USACounty:
+            return withNames(
+                (id) => ({ state: states?.get(stateId(id)), county: counties?.get(id) }),
+                ['state', 'county']
+            )
+        case GeographyType.USAState:
+            return withNames((id) => ({ state: states?.get(id) }), ['state'])
+        case GeographyType.World:
+            return withNames((id) => ({ nation: nations?.get(id) }), ['nation'])
+        case GeographyType.USACity:
+            return withNames((id) => ({ city: cities?.get(id) }), ['city'])
+        default: {
+            const unreachable: never = geographyType
+            return unreachable
+        }
+    }
+}
+
 function MapControls({ data, isNormalized, maps }: Props) {
     const dispatch = useDispatch()
     const overlays = useSelector((state: RootState) => state.app.overlays)
@@ -164,63 +205,22 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const params = useParams()
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
     const { tabId } = params
-    const isUsa = region === 'USA' || countyId !== undefined
-    const counties = useGeoNames(isUsa ? GeographyType.USACounty : undefined)
-    const states = useGeoNames(isUsa ? GeographyType.USAState : undefined)
-    const nations = useGeoNames(region === 'World' ? GeographyType.World : undefined)
-    const cities = useGeoNames(region === 'EssexMassachusetts' ? GeographyType.USACity : undefined)
-
-    const UsaCsv = (sortedData: Map<number, number> | undefined) => {
-        const objectData = sortedData
-            ?.map((value, id) => {
-                const county = counties?.get(id)
-                const state = states?.get(stateId(id))
-                return { id, state, county, value }
-            })
-            .valueSeq()
-            .toArray()
-        if (objectData) {
-            return csvFormat(objectData, ['id', 'state', 'county', 'value'])
-        }
-        return undefined
-    }
-
-    const WorldCsv = (sortedData: Map<number, number> | undefined) => {
-        const objectData = sortedData
-            ?.map((value, id) => {
-                const nation = nations?.get(id)
-                return { id, nation, value }
-            })
-            .valueSeq()
-            .toArray()
-        if (objectData) {
-            return csvFormat(objectData, ['id', 'nation', 'value'])
-        }
-        return undefined
-    }
-
-    const MassachusettsCsv = (sortedData: Map<number, number> | undefined) => {
-        const objectData = sortedData
-            ?.map((value, id) => {
-                const city = cities?.get(id)
-                return { id, city, value }
-            })
-            .valueSeq()
-            .toArray()
-        if (objectData) {
-            return csvFormat(objectData, ['id', 'city', 'value'])
-        }
-        return undefined
-    }
+    const showsCounties = geographyType === GeographyType.USACounty || countyId !== undefined
+    const counties = useGeoNames(showsCounties ? GeographyType.USACounty : undefined)
+    const states = useGeoNames(
+        showsCounties || geographyType === GeographyType.USAState
+            ? GeographyType.USAState
+            : undefined
+    )
+    const nations = useGeoNames(
+        geographyType === GeographyType.World ? GeographyType.World : undefined
+    )
+    const cities = useGeoNames(
+        geographyType === GeographyType.USACity ? GeographyType.USACity : undefined
+    )
 
     const downloadData = () => {
-        const sortedData = data?.sortBy((_, id) => id)
-        const csv = {
-            USA: UsaCsv,
-            World: WorldCsv,
-            EssexMassachusetts: MassachusettsCsv,
-        }[region](sortedData)
-
+        const csv = data && dataToCsv(geographyType, data, { counties, states, nations, cities })
         if (csv) {
             const blob = new Blob([csv], { type: 'text/plain;charset=utf-8' })
             saveAs(blob, `${getFilename(maps, isNormalized)}.csv`)
