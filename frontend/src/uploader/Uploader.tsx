@@ -119,7 +119,8 @@ function Error({
             case 'InvalidYear':
                 return (
                     <p>
-                        Invalid year {e.info.year} on row {e.info.row}
+                        Invalid year &quot;{e.info.year}&quot; on row {e.info.row}. Use a year
+                        (2021) or a range of years (2021-2023).
                     </p>
                 )
             default: {

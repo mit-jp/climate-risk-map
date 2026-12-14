@@ -93,6 +93,7 @@ export default function MetadataForm({
             <h2>
                 Select <span className={css.dateColumn}>year column</span>
             </h2>
+            <p>Each value should be a year (2021) or a range of years (2021-2023).</p>
             <Select
                 required
                 label="Date"

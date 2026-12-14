@@ -11,6 +11,7 @@ use actix_web::{
     http::{StatusCode, Uri},
     post, web, HttpResponse,
 };
+use chrono::NaiveDate;
 use derive_more::Display;
 use serde::Serialize;
 use std::{
@@ -95,6 +96,26 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(upload);
 }
 
+/// Parses a single year ("2021") or an inclusive range of years ("2021-2023")
+/// into the first day of the start year and the last day of the end year.
+fn parse_year_range(year_str: &str) -> Option<(NaiveDate, NaiveDate)> {
+    let parse_year = |s: &str| s.trim().parse::<i32>().ok();
+    let (start_year, end_year) = match year_str.trim().split_once(['-', '–']) {
+        Some((start, end)) => (parse_year(start)?, parse_year(end)?),
+        None => {
+            let year = parse_year(year_str)?;
+            (year, year)
+        }
+    };
+    if start_year > end_year {
+        return None;
+    }
+    Some((
+        NaiveDate::from_ymd_opt(start_year, 1, 1)?,
+        NaiveDate::from_ymd_opt(end_year, 12, 31)?,
+    ))
+}
+
 fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Parsed>, Error> {
     let mut new_data: HashSet<data::Parsed> = HashSet::new();
     let mut reader = csv::Reader::from_reader(file);
@@ -126,19 +147,8 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             Some(year_str) => year_str,
         };
 
-        let year: i32 = year_str
-            .parse::<i32>()
-            .map_err(|_| Error::GeoIdNotNumeric {
-                geo_id: year_str.to_string(),
-                row: i,
-            })?;
-        let start_date: chrono::NaiveDate = chrono::NaiveDate::from_ymd_opt(year, 1, 1)
-            .ok_or_else(|| Error::InvalidYear {
-                year: year_str.to_string(),
-                row: i,
-            })?;
-        let end_date: chrono::NaiveDate = chrono::NaiveDate::from_ymd_opt(year, 12, 31)
-            .ok_or_else(|| Error::InvalidYear {
+        let (start_date, end_date) =
+            parse_year_range(year_str).ok_or_else(|| Error::InvalidYear {
                 year: year_str.to_string(),
                 row: i,
             })?;
@@ -297,7 +307,6 @@ mod tests {
     use super::*;
     use crate::model::data_source;
     use assert_matches::assert_matches;
-    use chrono::NaiveDate;
 
     fn metadata() -> UploadMetadata {
         UploadMetadata {
@@ -386,6 +395,73 @@ mod tests {
         let file = File::open("src/controller/test_data/wrong_row_length.csv").unwrap();
         let result = parse_csv(&file, &metadata);
         assert_matches!(result, Err(Error::InvalidCsv(_)));
+    }
+
+    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn it_parses_a_single_year() {
+        assert_eq!(
+            parse_year_range("2020"),
+            Some((date(2020, 1, 1), date(2020, 12, 31)))
+        );
+        assert_eq!(
+            parse_year_range(" 2020 "),
+            Some((date(2020, 1, 1), date(2020, 12, 31)))
+        );
+    }
+
+    #[test]
+    fn it_parses_a_year_range() {
+        let expected = Some((date(2021, 1, 1), date(2023, 12, 31)));
+        assert_eq!(parse_year_range("2021-2023"), expected);
+        assert_eq!(parse_year_range("2021 - 2023"), expected);
+        assert_eq!(parse_year_range("2021–2023"), expected);
+    }
+
+    #[test]
+    fn it_rejects_invalid_years() {
+        assert_eq!(parse_year_range(""), None);
+        assert_eq!(parse_year_range("twenty"), None);
+        assert_eq!(parse_year_range("2020.5"), None);
+        assert_eq!(parse_year_range("2021-"), None);
+        assert_eq!(parse_year_range("-2021"), None);
+        assert_eq!(parse_year_range("2021-2022-2023"), None);
+        assert_eq!(parse_year_range("2023-2021"), None);
+    }
+
+    #[test]
+    fn it_reports_invalid_year() {
+        let metadata = metadata();
+        let file = File::open("src/controller/test_data/invalid_year.csv").unwrap();
+        let result = parse_csv(&file, &metadata);
+        assert_matches!(
+            result,
+            Err(Error::InvalidYear { year, row }) if year == "twenty" && row == 1
+        );
+    }
+
+    #[test]
+    fn it_parses_year_ranges_in_csv() {
+        let metadata = metadata();
+        let file = File::open("src/controller/test_data/year_range.csv").unwrap();
+        let received = parse_csv(&file, &metadata).unwrap();
+        let parsed = |dataset: &str, id, value, start_date, end_date| data::Parsed {
+            dataset: dataset.to_string(),
+            start_date,
+            end_date,
+            id,
+            value,
+        };
+        let expected = HashSet::from([
+            parsed("value1", 1, 11.0, date(2021, 1, 1), date(2023, 12, 31)),
+            parsed("value2", 1, 21.0, date(2021, 1, 1), date(2023, 12, 31)),
+            parsed("value1", 3, 13.0, date(2020, 1, 1), date(2020, 12, 31)),
+            parsed("value2", 3, 23.0, date(2020, 1, 1), date(2020, 12, 31)),
+        ]);
+        assert_eq!(expected, received);
     }
 
     #[test]
