@@ -1,8 +1,8 @@
 import { Info } from '@mui/icons-material'
 import { styled, Tooltip, tooltipClasses, TooltipProps } from '@mui/material'
 import { useDispatch, useSelector } from 'react-redux'
-import { clickMap, GeoId, Region, stateId } from './appSlice'
-import { GeoNames, useGeoNames } from './GeoNames'
+import { clickMap, GeoId, Region } from './appSlice'
+import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapTitle.module.css'
 import { GeographyType, MapVisualization } from './MapVisualization'
 import { RootState } from './store'
@@ -20,16 +20,13 @@ const getTitle = (selectedMaps: MapVisualization[]) => {
 const getSubtitle = (
     countyId: GeoId | undefined,
     region: Region,
-    counties: GeoNames | undefined,
-    states: GeoNames | undefined
+    counties: GeoNames | undefined
 ) => {
     if (countyId) {
-        if (!counties || !states) {
+        if (!counties) {
             return '' // names are still loading
         }
-        const countyName = counties.get(countyId) ?? 'Unknown County'
-        const stateName = states.get(stateId(countyId)) ?? 'Unknown State'
-        return `${countyName}, ${stateName}`
+        return displayName(GeographyType.USACounty, counties.get(countyId)) ?? 'Unknown County'
     }
     return {
         USA: 'United States',
@@ -62,7 +59,6 @@ function MapTitle({ selectedMapVisualizations, isNormalized, showStateLevelWarni
     const countyId = useSelector((state: RootState) => state.app.county)
     const region = useSelector((state: RootState) => state.app.region)
     const counties = useGeoNames(countyId ? GeographyType.USACounty : undefined)
-    const states = useGeoNames(countyId ? GeographyType.USAState : undefined)
 
     return (
         <div className={css.mapTitleContainer}>
@@ -94,7 +90,7 @@ function MapTitle({ selectedMapVisualizations, isNormalized, showStateLevelWarni
                     </BigTooltip>
                 )}
             </h3>
-            <p id={css.mapSubtitle}>{getSubtitle(countyId, region, counties, states)}</p>
+            <p id={css.mapSubtitle}>{getSubtitle(countyId, region, counties)}</p>
             {showStateLevelWarning && (
                 <div id={css.stateDataWarning} className={zoomTo ? css.zoomed : ''}>
                     {' '}

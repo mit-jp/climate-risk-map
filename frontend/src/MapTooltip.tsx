@@ -3,8 +3,8 @@ import { RefObject, useEffect, useState } from 'react'
 import { GeoId } from './appSlice'
 import css from './CountyTooltip.module.css'
 import { formatData } from './Formatter'
-import { countyAndStateName, useGeoNames } from './GeoNames'
-import { GeographyType, MapVisualization } from './MapVisualization'
+import { displayName, useGeoNames } from './GeoNames'
+import { MapVisualization } from './MapVisualization'
 
 type TooltipHover = { x: number; y: number; id: number }
 type Props = {
@@ -18,10 +18,6 @@ function MapTooltip({ data, mapRef, selectedMap, isNormalized }: Props) {
     const [hover, setHover] = useState<TooltipHover>()
     const geographyType = selectedMap?.geography_type
     const names = useGeoNames(geographyType)
-    // county names are shown as "County, State"
-    const states = useGeoNames(
-        geographyType === GeographyType.USACounty ? GeographyType.USAState : undefined
-    )
 
     useEffect(() => {
         const element = mapRef.current
@@ -63,10 +59,7 @@ function MapTooltip({ data, mapRef, selectedMap, isNormalized }: Props) {
 
     let text = ''
     if (hover?.id) {
-        const name =
-            (geographyType === GeographyType.USACounty
-                ? countyAndStateName(hover.id, names, states)
-                : names?.get(hover.id)) ?? '---'
+        const name = displayName(selectedMap.geography_type, names?.get(hover.id)) ?? '---'
 
         const value = data?.get(hover.id)
         text = `${name}: ${formatData(value, {

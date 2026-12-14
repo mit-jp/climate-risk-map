@@ -15,6 +15,7 @@ import {
     fetchMapVisualizationsByDataset,
 } from './MapVisualization'
 import { GeoId } from './appSlice'
+import type { GeoNames } from './GeoNames'
 import UploadData from './uploader/UploadData'
 
 export type DatasetId = number
@@ -55,7 +56,7 @@ export type DataSourcePatch = {
 }
 export type County = { id: number; name: string }
 export type State = { id: number; name: string }
-type GeoName = { id: GeoId; name: string }
+type GeoNameResponse = { id: GeoId; name: string; parent_name: string | null }
 export type PercentileQueryParams = {
     geoId: number
     category: number
@@ -212,9 +213,15 @@ export const mapApi = createApi({
         getStates: builder.query<Record<GeoId, State>, undefined>({
             query: () => 'state',
         }),
-        getGeoNames: builder.query<Map<GeoId, string>, GeographyTypeId>({
+        getGeoNames: builder.query<GeoNames, GeographyTypeId>({
             query: (geographyType) => `geo-id?geography_type=${geographyType}`,
-            transformResponse: (names: GeoName[]) => Map(names.map(({ id, name }) => [id, name])),
+            transformResponse: (names: GeoNameResponse[]): GeoNames =>
+                Map(
+                    names.map(({ id, name, parent_name: parentName }) => [
+                        id,
+                        parentName === null ? { name } : { name, parentName },
+                    ])
+                ),
             keepUnusedDataFor: 60 * 60, // names rarely change
         }),
         getPercentiles: builder.query<Percentiles, PercentileQueryParams>({

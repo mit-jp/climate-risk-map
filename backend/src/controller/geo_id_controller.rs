@@ -29,7 +29,8 @@ struct NamesQuery {
     geography_type: i32,
 }
 
-/// The id and name of every geography of one type, e.g. `/geo-id?geography_type=1` for counties.
+/// The id, name and parent's name of every geography of one type, e.g.
+/// `/geo-id?geography_type=1` for counties, each with its state's name.
 #[get("/geo-id")]
 async fn get_names(
     query: web::Query<NamesQuery>,

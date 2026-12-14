@@ -20,7 +20,7 @@ import { Fragment, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useParams } from 'react-router-dom'
 import { getLegendTitle } from './FullMap'
-import { countyAndStateName, GeoNames, useGeoNames } from './GeoNames'
+import { displayName, GeoNames, nameColumns, nameValues, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
 import { GeographyType, MapVisualization } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
@@ -34,7 +34,6 @@ import {
     setShowOverlay,
     setTransmissionLineType,
     setWaterwayValue,
-    stateId,
 } from './appSlice'
 import { RootState } from './store'
 
@@ -153,46 +152,26 @@ type Props = {
     maps: MapVisualization[]
 }
 
-type CsvNames = {
-    counties?: GeoNames
-    states?: GeoNames
-    nations?: GeoNames
-    cities?: GeoNames
-}
-
-/** The map's data as CSV, sorted by id, with name columns that match its geography type. */
+/** The map's data as CSV, sorted by id, with columns naming each geography and its parent. */
 export const dataToCsv = (
     geographyType: GeographyType,
     data: Map<GeoId, number>,
-    { counties, states, nations, cities }: CsvNames
-): string => {
-    const withNames = <T extends object>(names: (id: GeoId) => T, columns: (keyof T & string)[]) =>
-        csvFormat(
-            data
-                .sortBy((_, id) => id)
-                .map((value, id) => ({ id, ...names(id), value }))
-                .valueSeq()
-                .toArray(),
-            ['id', ...columns, 'value']
-        )
-    switch (geographyType) {
-        case GeographyType.USACounty:
-            return withNames(
-                (id) => ({ state: states?.get(stateId(id)), county: counties?.get(id) }),
-                ['state', 'county']
+    names: GeoNames | undefined
+): string =>
+    csvFormat(
+        data
+            .sortBy((_, id) => id)
+            .map(
+                (value, id): Record<string, string | number | undefined> => ({
+                    id,
+                    ...nameValues(geographyType, names?.get(id)),
+                    value,
+                })
             )
-        case GeographyType.USAState:
-            return withNames((id) => ({ state: states?.get(id) }), ['state'])
-        case GeographyType.World:
-            return withNames((id) => ({ nation: nations?.get(id) }), ['nation'])
-        case GeographyType.USACity:
-            return withNames((id) => ({ city: cities?.get(id) }), ['city'])
-        default: {
-            const unreachable: never = geographyType
-            return unreachable
-        }
-    }
-}
+            .valueSeq()
+            .toArray(),
+        ['id', ...nameColumns(geographyType), 'value']
+    )
 
 function MapControls({ data, isNormalized, maps }: Props) {
     const dispatch = useDispatch()
@@ -205,22 +184,12 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const params = useParams()
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
     const { tabId } = params
-    const showsCounties = geographyType === GeographyType.USACounty || countyId !== undefined
-    const counties = useGeoNames(showsCounties ? GeographyType.USACounty : undefined)
-    const states = useGeoNames(
-        showsCounties || geographyType === GeographyType.USAState
-            ? GeographyType.USAState
-            : undefined
-    )
-    const nations = useGeoNames(
-        geographyType === GeographyType.World ? GeographyType.World : undefined
-    )
-    const cities = useGeoNames(
-        geographyType === GeographyType.USACity ? GeographyType.USACity : undefined
-    )
+    const names = useGeoNames(geographyType)
+    // a county stays selected if the map switches to state-level data
+    const countyNames = useGeoNames(countyId !== undefined ? GeographyType.USACounty : undefined)
 
     const downloadData = () => {
-        const csv = data && dataToCsv(geographyType, data, { counties, states, nations, cities })
+        const csv = data && dataToCsv(geographyType, data, names)
         if (csv) {
             const blob = new Blob([csv], { type: 'text/plain;charset=utf-8' })
             saveAs(blob, `${getFilename(maps, isNormalized)}.csv`)
@@ -275,7 +244,8 @@ function MapControls({ data, isNormalized, maps }: Props) {
                             onClick={() => window.open(`/report-card/${tabId ?? '8'}/${countyId}`)}
                         >
                             View report card for{' '}
-                            {countyAndStateName(countyId, counties, states) ?? 'this county'}
+                            {displayName(GeographyType.USACounty, countyNames?.get(countyId)) ??
+                                'this county'}
                         </Button>
                         <IconButton
                             onClick={(event) => setAnchorEl(event.currentTarget)}

@@ -24,12 +24,15 @@ impl<'c> Table<'c, GeoId> {
     pub async fn names(&self, geography_type: i32) -> Result<Vec<geo_id::GeoName>, sqlx::Error> {
         sqlx::query_as!(
             geo_id::GeoName,
-            "
-            SELECT id, name
+            r#"
+            SELECT geo_id.id, geo_id.name, parent.name AS "parent_name?"
             FROM geo_id
-            WHERE geography_type = $1
-            ORDER BY id
-            ",
+            LEFT JOIN geo_id AS parent
+                ON parent.geography_type = geo_id.parent_geography_type
+                AND parent.id = geo_id.parent_id
+            WHERE geo_id.geography_type = $1
+            ORDER BY geo_id.id
+            "#,
             geography_type
         )
         .fetch_all(&*self.pool)
