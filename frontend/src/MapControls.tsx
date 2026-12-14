@@ -19,13 +19,10 @@ import { Map } from 'immutable'
 import { Fragment, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useParams } from 'react-router-dom'
-import COUNTIES from './Counties'
 import { getLegendTitle } from './FullMap'
+import { countyAndStateName, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
-import { MapVisualization } from './MapVisualization'
-import MASSACHUSETTS_CITIES from './MassachusettsCities'
-import NATIONS from './Nations'
-import states from './States'
+import { GeographyType, MapVisualization } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
 import {
     GeoId,
@@ -167,12 +164,17 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const params = useParams()
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
     const { tabId } = params
+    const isUsa = region === 'USA' || countyId !== undefined
+    const counties = useGeoNames(isUsa ? GeographyType.USACounty : undefined)
+    const states = useGeoNames(isUsa ? GeographyType.USAState : undefined)
+    const nations = useGeoNames(region === 'World' ? GeographyType.World : undefined)
+    const cities = useGeoNames(region === 'EssexMassachusetts' ? GeographyType.USACity : undefined)
 
     const UsaCsv = (sortedData: Map<number, number> | undefined) => {
         const objectData = sortedData
             ?.map((value, id) => {
-                const county = COUNTIES.get(id)
-                const state = states.get(stateId(id))
+                const county = counties?.get(id)
+                const state = states?.get(stateId(id))
                 return { id, state, county, value }
             })
             .valueSeq()
@@ -186,7 +188,7 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const WorldCsv = (sortedData: Map<number, number> | undefined) => {
         const objectData = sortedData
             ?.map((value, id) => {
-                const nation = NATIONS.get(id)
+                const nation = nations?.get(id)
                 return { id, nation, value }
             })
             .valueSeq()
@@ -200,7 +202,7 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const MassachusettsCsv = (sortedData: Map<number, number> | undefined) => {
         const objectData = sortedData
             ?.map((value, id) => {
-                const city = MASSACHUSETTS_CITIES.get(id)
+                const city = cities?.get(id)
                 return { id, city, value }
             })
             .valueSeq()
@@ -272,8 +274,8 @@ function MapControls({ data, isNormalized, maps }: Props) {
                             variant="outlined"
                             onClick={() => window.open(`/report-card/${tabId ?? '8'}/${countyId}`)}
                         >
-                            View report card for {COUNTIES.get(countyId)},{' '}
-                            {states.get(stateId(countyId))}
+                            View report card for{' '}
+                            {countyAndStateName(countyId, counties, states) ?? 'this county'}
                         </Button>
                         <IconButton
                             onClick={(event) => setAnchorEl(event.currentTarget)}

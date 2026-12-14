@@ -21,6 +21,21 @@ impl<'c> Table<'c, GeoId> {
         .await
     }
 
+    pub async fn names(&self, geography_type: i32) -> Result<Vec<geo_id::GeoName>, sqlx::Error> {
+        sqlx::query_as!(
+            geo_id::GeoName,
+            "
+            SELECT id, name
+            FROM geo_id
+            WHERE geography_type = $1
+            ORDER BY id
+            ",
+            geography_type
+        )
+        .fetch_all(&*self.pool)
+        .await
+    }
+
     pub async fn get_invalid_ids(
         &self,
         geo_ids: &HashSet<GeoId>,

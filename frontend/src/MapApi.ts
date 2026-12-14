@@ -4,6 +4,7 @@ import { Map } from 'immutable'
 import { Dataset, DatasetPatch } from './Dataset'
 import {
     ColorPalette,
+    GeographyType as GeographyTypeId,
     MapVisualization,
     MapVisualizationId,
     MapVisualizationPatch,
@@ -54,6 +55,7 @@ export type DataSourcePatch = {
 }
 export type County = { id: number; name: string }
 export type State = { id: number; name: string }
+type GeoName = { id: GeoId; name: string }
 export type PercentileQueryParams = {
     geoId: number
     category: number
@@ -209,6 +211,11 @@ export const mapApi = createApi({
         }),
         getStates: builder.query<Record<GeoId, State>, undefined>({
             query: () => 'state',
+        }),
+        getGeoNames: builder.query<Map<GeoId, string>, GeographyTypeId>({
+            query: (geographyType) => `geo-id?geography_type=${geographyType}`,
+            transformResponse: (names: GeoName[]) => Map(names.map(({ id, name }) => [id, name])),
+            keepUnusedDataFor: 60 * 60, // names rarely change
         }),
         getPercentiles: builder.query<Percentiles, PercentileQueryParams>({
             queryFn: ({ geoId, category, geographyType }) => {
@@ -475,6 +482,7 @@ export const {
     useGetDatasetsQuery,
     useGetCountiesQuery,
     useGetStatesQuery,
+    useGetGeoNamesQuery,
     useGetPercentilesQuery,
     useGetStatePercentilesQuery,
     useGetSubcategoriesQuery,
