@@ -187,6 +187,13 @@ export type UploadError =
               later: { id: number; name: string; since: number }
           }
       }
+    | { name: 'DatasetNotFound'; info: number }
+    | { name: 'DatasetChosenTwice'; info: Dataset }
+    | { name: 'DatasetGeographyTypeMismatch'; info: Dataset }
+    | {
+          name: 'DataAlreadyExists'
+          info: { dataset_name: string; start_date: string; end_date: string; rows: number }[]
+      }
 
 const transformCountySummary = (csv: DSVParsedArray<CountyCsvRow>): Percentiles => {
     const countySummary: Percentiles = {}
@@ -452,7 +459,8 @@ export const mapApi = createApi({
                     (error) => ({ error })
                 )
             },
-            invalidatesTags: ['Dataset'],
+            // appending to an existing dataset changes the dates its maps offer
+            invalidatesTags: ['Dataset', 'MapVisualization'],
         }),
         getGeographyTypes: builder.query<GeographyType[], undefined>({
             query: () => 'geography-type',

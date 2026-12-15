@@ -7,11 +7,12 @@ export interface NewSource {
     readonly link: string
 }
 
-interface NewDataset {
+/** A csv column and the dataset its values go into */
+interface DataColumn {
     readonly column: string
-    readonly name: string
-    readonly units: string
-    readonly description: string
+    readonly dataset:
+        | { ExistingId: number }
+        | { New: { name: string; units: string; description: string } }
 }
 
 export default interface UploadData {
@@ -21,7 +22,7 @@ export default interface UploadData {
     readonly start_date_column: string
     readonly end_date_column: string | null
     readonly source: { ExistingId: number } | { New: NewSource }
-    readonly datasets: NewDataset[]
+    readonly datasets: DataColumn[]
 }
 
 export interface FormData {
@@ -45,11 +46,12 @@ export const uploadDataFromForm = (formData: FormData, file: File): UploadData =
         end_date_column: endDateColumn || null,
         geography_type: geographyType,
         source: 'id' in source ? { ExistingId: source.id } : { New: source },
-        datasets: datasets.map(({ name, units, description, column }) => ({
-            name,
-            units,
-            description,
+        datasets: datasets.map(({ column, existingId, name, units, description }) => ({
             column,
+            dataset:
+                existingId !== undefined
+                    ? { ExistingId: existingId }
+                    : { New: { name, units, description } },
         })),
     }
 }

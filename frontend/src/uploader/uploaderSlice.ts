@@ -11,6 +11,8 @@ export interface Dataset {
     readonly units: string
     readonly description: string
     readonly column: string
+    /** Set when the column adds data to this existing dataset instead of creating one */
+    readonly existingId?: number
 }
 
 export interface DatasetDiff {
@@ -198,6 +200,15 @@ export const uploaderSlice = createSlice({
                 dataset.name = column
             }
         },
+        setExistingDataset: (
+            state,
+            { payload }: { payload: { datasetId: string; existingId: number | undefined } }
+        ) => {
+            const dataset = state.datasets.find((d) => d.id === payload.datasetId)
+            if (dataset) {
+                dataset.existingId = payload.existingId
+            }
+        },
         deleteDataset: (state, { payload }: { payload: string }) => {
             const datasetIndex = state.datasets.findIndex((d) => d.id === payload)
             if (datasetIndex !== -1) {
@@ -223,6 +234,7 @@ export const {
     setExistingSource,
     onDatasetChange,
     selectColumn,
+    setExistingDataset,
     deleteDataset,
     toggleExistingSource,
 } = uploaderSlice.actions

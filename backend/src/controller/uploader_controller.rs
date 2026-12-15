@@ -3,7 +3,7 @@ use crate::model::{
     data_source::DataSource,
     dataset::{self, Dataset},
     geo_id::{CountyVintageRange, GeoId},
-    upload_metadata::{Source, UploadMetadata},
+    upload_metadata::{DatasetChoice, Source, UploadMetadata},
 };
 
 use super::AppState;
@@ -53,7 +53,7 @@ pub enum Error {
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
     InvalidGeoIds(Vec<GeoId>),
     #[display(
-        fmt = "Counties change over time, and column {dataset} has both an old county, {} ({}), and a newer one, {} ({}), for {start_date} to {end_date}.",
+        fmt = "Counties change over time, and the dataset for column {dataset} would have both an old county, {} ({}), and a newer one, {} ({}), for {start_date} to {end_date}.",
         "earlier.name",
         "earlier.id",
         "later.name",
@@ -75,6 +75,14 @@ pub enum Error {
     DataNonNumeric,
     #[display(fmt = "Duplicate datasets: {_0:#?}")]
     DuplicateDatasets(Vec<Dataset>),
+    #[display(fmt = "Dataset {_0} not found")]
+    DatasetNotFound(i32),
+    #[display(fmt = "More than one column adds data to dataset {}", "_0.name")]
+    DatasetChosenTwice(Dataset),
+    #[display(fmt = "Dataset {} has a different geography type", "_0.name")]
+    DatasetGeographyTypeMismatch(Dataset),
+    #[display(fmt = "Some of this data already exists: {_0:#?}")]
+    DataAlreadyExists(Vec<data::Overlap>),
     DuplicateDataSource(DataSource),
     DataSourceIncomplete,
     DataSourceLinkInvalid(String),
@@ -227,12 +235,12 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             });
         }
 
-        for dataset in &metadata.datasets {
-            let value = match record.get(&dataset.column) {
+        for column in metadata.datasets.iter().map(|d| &d.column) {
+            let value = match record.get(column) {
                 None => {
                     return Err(Error::MissingColumn {
                         record,
-                        column: dataset.column.clone(),
+                        column: column.clone(),
                         row: i,
                     })
                 }
@@ -245,7 +253,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                 let parsed_data = data::Parsed {
                     start_date,
                     end_date,
-                    dataset: dataset.column.clone(),
+                    dataset: column.clone(),
                     id,
                     value,
                 };
@@ -256,7 +264,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                         parsed_data: data::Parsed {
                             start_date,
                             end_date,
-                            dataset: dataset.column.clone(),
+                            dataset: column.clone(),
                             id,
                             value,
                         },
@@ -287,6 +295,9 @@ struct UploadForm {
 /// (until 2021) and one of its planning regions (since 2022). A file may have both for
 /// different dates.
 ///
+/// `stored` holds the counties that existing datasets already have, each with the csv column
+/// that adds to its dataset. They count as part of that column's data.
+///
 /// # Examples
 ///
 /// ```
@@ -309,19 +320,20 @@ struct UploadForm {
 ///
 /// // rejected: no vintage has both Fairfield and Capitol
 /// let data = HashSet::from([row(9001, 2022), row(9110, 2022)]);
-/// assert!(check_county_vintages(&data, &vintages).is_err());
+/// assert!(check_county_vintages(&data, &vintages, &[]).is_err());
 ///
 /// // accepted: each date has the counties of one vintage
 /// let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
-/// assert!(check_county_vintages(&data, &vintages).is_ok());
+/// assert!(check_county_vintages(&data, &vintages, &[]).is_ok());
 ///
 /// // accepted: the 2019 to 2021 vintages have both Fairfield and Chugach
 /// let data = HashSet::from([row(9001, 2020), row(2063, 2020)]);
-/// assert!(check_county_vintages(&data, &vintages).is_ok());
+/// assert!(check_county_vintages(&data, &vintages, &[]).is_ok());
 /// ```
 pub fn check_county_vintages(
     data: &HashSet<data::Parsed>,
     vintages: &[CountyVintageRange],
+    stored: &[(&str, &data::StoredCounty)],
 ) -> Result<(), Error> {
     let vintages: HashMap<i64, &CountyVintageRange> = vintages.iter().map(|v| (v.id, v)).collect();
 
@@ -333,6 +345,13 @@ pub fn check_county_vintages(
                 .entry((&row.dataset, row.start_date, row.end_date))
                 .or_default()
                 .push(county);
+        }
+    }
+    for &(column, row) in stored {
+        if let Some(counties) =
+            counties_by_dataset_and_date.get_mut(&(column, row.start_date, row.end_date))
+        {
+            counties.push(&row.county);
         }
     }
 
@@ -376,11 +395,18 @@ async fn upload(
     let file = form.file.ok_or(Error::MissingFile)?.file.reopen()?;
 
     let data = parse_csv(&file, &metadata)?;
-    let datasets: Vec<dataset::Creator> = metadata
-        .datasets
-        .iter()
-        .map(|d| dataset::Creator::from(d.clone(), metadata.geography_type))
-        .collect();
+    let mut datasets: Vec<dataset::Creator> = Vec::new();
+    let mut chosen: Vec<(&str, i32)> = Vec::new();
+    for column in &metadata.datasets {
+        match &column.dataset {
+            DatasetChoice::New(new) => datasets.push(dataset::Creator::from(
+                column.column.clone(),
+                new.clone(),
+                metadata.geography_type,
+            )),
+            DatasetChoice::ExistingId(id) => chosen.push((&column.column, *id)),
+        }
+    }
 
     let duplicate_datasets: Vec<Dataset> = app_state
         .database
@@ -391,6 +417,30 @@ async fn upload(
     if !duplicate_datasets.is_empty() {
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
+
+    let chosen_ids: Vec<i32> = chosen.iter().map(|&(_, id)| id).collect();
+    let found: HashMap<i32, Dataset> = app_state
+        .database
+        .dataset
+        .by_ids(&chosen_ids)
+        .await?
+        .into_iter()
+        .map(|d| (d.id, d))
+        .collect();
+    let mut seen = HashSet::new();
+    let existing_datasets: HashMap<String, Dataset> = chosen
+        .iter()
+        .map(|&(column, id)| {
+            let dataset = found.get(&id).ok_or(Error::DatasetNotFound(id))?;
+            if !seen.insert(id) {
+                return Err(Error::DatasetChosenTwice(dataset.clone()));
+            }
+            if dataset.geography_type != metadata.geography_type {
+                return Err(Error::DatasetGeographyTypeMismatch(dataset.clone()));
+            }
+            Ok((column.to_string(), dataset.clone()))
+        })
+        .collect::<Result<_, _>>()?;
 
     let geo_ids: HashSet<GeoId> = data
         .iter()
@@ -412,7 +462,44 @@ async fn upload(
         .geo_id
         .counties_with_vintages(metadata.geography_type, &ids)
         .await?;
-    check_county_vintages(&data, &vintages)?;
+
+    let mut stored_counties = Vec::new();
+    if let Source::ExistingId(source_id) = metadata.source {
+        // A new source can't have data yet, so only an existing one can overlap.
+        let rows = data
+            .iter()
+            .filter_map(|row| {
+                existing_datasets.get(&row.dataset).map(|dataset| {
+                    data::Creator::new(row, dataset.id, source_id, dataset.geography_type)
+                })
+            })
+            .collect();
+        let overlaps = app_state.database.data.overlapping(&rows).await?;
+        if !overlaps.is_empty() {
+            return Err(Error::DataAlreadyExists(overlaps));
+        }
+
+        let dates: HashSet<(i32, Date, Date)> = rows
+            .iter()
+            .map(|row| (row.dataset, row.start_date, row.end_date))
+            .collect();
+        if !dates.is_empty() {
+            stored_counties = app_state
+                .database
+                .data
+                .stored_counties_with_vintages(source_id, &dates)
+                .await?;
+        }
+    }
+    let column_of: HashMap<i32, &str> = existing_datasets
+        .iter()
+        .map(|(column, dataset)| (dataset.id, column.as_str()))
+        .collect();
+    let stored: Vec<(&str, &data::StoredCounty)> = stored_counties
+        .iter()
+        .filter_map(|row| Some((*column_of.get(&row.dataset)?, row)))
+        .collect();
+    check_county_vintages(&data, &vintages, &stored)?;
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -443,7 +530,7 @@ async fn upload(
         }
     };
 
-    let mut column_to_dataset: HashMap<String, Dataset> = HashMap::new();
+    let mut column_to_dataset = existing_datasets;
 
     for draft_dataset in &datasets {
         let created_dataset = app_state.database.dataset.create(draft_dataset).await?;
@@ -469,8 +556,12 @@ async fn upload(
 mod tests {
 
     use super::*;
-    use crate::model::data_source;
+    use crate::dao::Database;
+    use crate::model::{data_source, upload_metadata::DataColumn};
+    use actix_web::{test as actix_test, App};
     use assert_matches::assert_matches;
+    use sqlx::PgPool;
+    use std::sync::{Arc, Mutex};
 
     fn metadata() -> UploadMetadata {
         UploadMetadata {
@@ -480,17 +571,21 @@ mod tests {
                 description: "description".to_string(),
             }),
             datasets: vec![
-                dataset::Json {
+                DataColumn {
                     column: "value1".to_string(),
-                    description: "dataset description".to_string(),
-                    name: "dataset name".to_string(),
-                    units: "units".to_string(),
+                    dataset: DatasetChoice::New(dataset::Json {
+                        description: "dataset description".to_string(),
+                        name: "dataset name".to_string(),
+                        units: "units".to_string(),
+                    }),
                 },
-                dataset::Json {
+                DataColumn {
                     column: "value2".to_string(),
-                    description: "dataset 2 description".to_string(),
-                    name: "dataset 2 name".to_string(),
-                    units: "units 2".to_string(),
+                    dataset: DatasetChoice::New(dataset::Json {
+                        description: "dataset 2 description".to_string(),
+                        name: "dataset 2 name".to_string(),
+                        units: "units 2".to_string(),
+                    }),
                 },
             ],
             id_column: "id".to_string(),
@@ -595,13 +690,67 @@ mod tests {
     fn it_rejects_counties_of_different_vintages_for_the_same_date() {
         let data = HashSet::from([row(9001, 2022), row(9110, 2022), row(25009, 2022)]);
         assert_matches!(
-            check_county_vintages(&data, &changed_counties()),
+            check_county_vintages(&data, &changed_counties(), &[]),
             Err(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
             if dataset == "value1"
             && start_date == date(2022, 1, 1)
             && earlier.id == 9001
             && later.id == 9110
         );
+    }
+
+    fn stored(dataset: i32, year: i32, county: CountyVintageRange) -> data::StoredCounty {
+        data::StoredCounty {
+            dataset,
+            start_date: date(year, 1, 1),
+            end_date: date(year, 12, 31),
+            county,
+        }
+    }
+
+    #[test]
+    fn it_rejects_counties_that_contradict_the_ones_a_dataset_has() {
+        let vintages = changed_counties();
+
+        // a planning region where column value1's dataset already has a county of the same year
+        let fairfield_2022 = stored(7, 2022, county(9001, None, Some(2021)));
+        let data = HashSet::from([row(9110, 2022)]);
+        assert_matches!(
+            check_county_vintages(&data, &vintages, &[("value1", &fairfield_2022)]),
+            Err(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
+            if dataset == "value1"
+            && start_date == date(2022, 1, 1)
+            && earlier.id == 9001
+            && later.id == 9110
+        );
+
+        // and the other way around: a county where the dataset already has a planning region
+        let capitol_2022 = stored(7, 2022, county(9110, Some(2022), None));
+        let data = HashSet::from([row(9001, 2022)]);
+        assert_matches!(
+            check_county_vintages(&data, &vintages, &[("value1", &capitol_2022)]),
+            Err(Error::MixedCountyVintages { earlier, later, .. })
+            if earlier.id == 9001 && later.id == 9110
+        );
+    }
+
+    #[test]
+    fn it_accepts_counties_that_fit_the_ones_a_dataset_has() {
+        let vintages = changed_counties();
+        let fairfield_2022 = stored(7, 2022, county(9001, None, Some(2021)));
+
+        // another year
+        let data = HashSet::from([row(9110, 2023)]);
+        assert!(check_county_vintages(&data, &vintages, &[("value1", &fairfield_2022)]).is_ok());
+
+        // a vintage that has both: Fairfield and Chugach were both counties from 2019 to 2021
+        let fairfield_2020 = stored(7, 2020, county(9001, None, Some(2021)));
+        let data = HashSet::from([row(2063, 2020)]);
+        assert!(check_county_vintages(&data, &vintages, &[("value1", &fairfield_2020)]).is_ok());
+
+        // the stored county belongs to another column's dataset
+        let data = HashSet::from([row(9110, 2022)]);
+        assert!(check_county_vintages(&data, &vintages, &[("value2", &fairfield_2022)]).is_ok());
     }
 
     fn date(year: i32, month: u8, day: u8) -> Date {
@@ -719,6 +868,16 @@ mod tests {
     }
 
     #[test]
+    fn it_reads_columns_for_existing_datasets() {
+        let mut metadata = metadata();
+        metadata.datasets[1].dataset = DatasetChoice::ExistingId(7);
+        let file = File::open("src/controller/test_data/valid_data.csv").unwrap();
+        let received = parse_csv(&file, &metadata).unwrap();
+        assert_eq!(received.len(), 6);
+        assert_eq!(received.iter().filter(|d| d.dataset == "value2").count(), 3);
+    }
+
+    #[test]
     fn test_valid_csv() {
         let metadata = metadata();
         let file = File::open("src/controller/test_data/valid_data.csv").unwrap();
@@ -771,5 +930,149 @@ mod tests {
             expected, received,
             "\nexpected: {expected:#?}\nreceived: {received:#?}\n",
         );
+    }
+
+    /// A source and a county dataset named Heat for uploads to add to
+    async fn seed(pool: &PgPool) -> (i32, i32) {
+        let source = sqlx::query_scalar!(
+            "INSERT INTO data_source (name, description, link)
+             VALUES ('NOAA', 'test', 'https://example.com') RETURNING id"
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let dataset = sqlx::query_scalar!(
+            "INSERT INTO dataset (short_name, name, description, units, geography_type)
+             VALUES ('heat', 'Heat', 'test', 'days', 1) RETURNING id"
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (source, dataset)
+    }
+
+    /// Uploads a csv through the handler and returns the status and the json or text it answers
+    async fn call_upload(
+        pool: &PgPool,
+        metadata: serde_json::Value,
+        csv: &str,
+    ) -> (StatusCode, String) {
+        let app_state = web::Data::new(AppState {
+            connections: Mutex::new(0),
+            database: Arc::new(Database::from_pool(pool.clone())),
+        });
+        let app =
+            actix_test::init_service(App::new().app_data(app_state).configure(init_editor)).await;
+        let body = format!(
+            "--boundary\r\n\
+             Content-Disposition: form-data; name=\"metadata\"\r\n\r\n\
+             {metadata}\r\n\
+             --boundary\r\n\
+             Content-Disposition: form-data; name=\"file\"; filename=\"data.csv\"\r\n\
+             Content-Type: text/csv\r\n\r\n\
+             {csv}\r\n\
+             --boundary--\r\n"
+        );
+        let request = actix_test::TestRequest::post()
+            .uri("/upload")
+            .insert_header(("content-type", "multipart/form-data; boundary=boundary"))
+            .set_payload(body)
+            .to_request();
+        let response = actix_test::call_service(&app, request).await;
+        let status = response.status();
+        let body = String::from_utf8(actix_test::read_body(response).await.to_vec()).unwrap();
+        (status, body)
+    }
+
+    fn county_upload(source: i32, datasets: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "id_column": "county",
+            "start_date_column": "year",
+            "geography_type": 1,
+            "source": { "ExistingId": source },
+            "datasets": datasets,
+        })
+    }
+
+    async fn heat_rows(pool: &PgPool, dataset: i32) -> i64 {
+        sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "count!" FROM data WHERE dataset = $1"#,
+            dataset
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn it_adds_data_to_an_existing_dataset(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": dataset } }]),
+        );
+
+        let (status, body) = call_upload(&pool, metadata, "county,year,heat\n25009,2020,4\n").await;
+
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "inserted 1 rows of data")
+        );
+        assert_eq!(heat_rows(&pool, dataset).await, 1);
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_that_does_not_exist(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let missing = dataset + 1;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": missing } }]),
+        );
+
+        let (status, body) = call_upload(&pool, metadata, "county,year,heat\n25009,2020,4\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "name": "DatasetNotFound", "info": missing })
+        );
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_chosen_for_two_columns(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": dataset } }, { "column": "heat2", "dataset": { "ExistingId": dataset } }]),
+        );
+
+        let (status, body) =
+            call_upload(&pool, metadata, "county,year,heat,heat2\n25009,2020,4,5\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["name"], "DatasetChosenTwice");
+        assert_eq!(error["info"]["id"], dataset);
+        assert_eq!(heat_rows(&pool, dataset).await, 0);
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_of_another_geography_type(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let mut metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": dataset } }]),
+        );
+        metadata["id_column"] = "state".into();
+        metadata["geography_type"] = 3.into();
+
+        let (status, body) = call_upload(&pool, metadata, "state,year,heat\n25,2020,4\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["name"], "DatasetGeographyTypeMismatch");
+        assert_eq!(error["info"]["id"], dataset);
+        assert_eq!(heat_rows(&pool, dataset).await, 0);
     }
 }

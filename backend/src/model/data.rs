@@ -1,3 +1,4 @@
+use super::geo_id::CountyVintageRange;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::hash::{Hash, Hasher};
@@ -108,6 +109,26 @@ impl Hash for Parsed {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.key().hash(state);
     }
+}
+
+/// A county that changed between Census vintages, which a dataset already has data for
+/// from one source and dates
+#[derive(Debug, FromRow)]
+pub struct StoredCounty {
+    pub dataset: i32,
+    pub start_date: Date,
+    pub end_date: Date,
+    #[sqlx(flatten)]
+    pub county: CountyVintageRange,
+}
+
+/// Rows an upload would add that a dataset already has, grouped by dataset and dates
+#[derive(Debug, FromRow, Serialize)]
+pub struct Overlap {
+    pub dataset_name: String,
+    pub start_date: Date,
+    pub end_date: Date,
+    pub rows: i64,
 }
 
 #[derive(FromRow, Deserialize, Serialize)]

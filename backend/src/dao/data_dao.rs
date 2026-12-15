@@ -1,6 +1,6 @@
 use super::Table;
 use crate::controller::data_controller::PercentileInfo;
-use crate::model::data::{self, Creator, Data, Simple, SourceAndDate};
+use crate::model::data::{self, Creator, Data, Overlap, Simple, SourceAndDate, StoredCounty};
 use sqlx::postgres::PgQueryResult;
 use std::collections::HashSet;
 use time::Date;
@@ -387,9 +387,137 @@ impl<'c> Table<'c, Data> {
         .await
     }
 
+    /// Finds the rows of `data` that already exist, by dataset, source, dates and geo id
+    pub async fn overlapping(&self, data: &HashSet<Creator>) -> Result<Vec<Overlap>, sqlx::Error> {
+        let mut ids: Vec<i64> = Vec::with_capacity(data.len());
+        let mut sources: Vec<i32> = Vec::with_capacity(data.len());
+        let mut datasets: Vec<i32> = Vec::with_capacity(data.len());
+        let mut start_dates: Vec<Date> = Vec::with_capacity(data.len());
+        let mut end_dates: Vec<Date> = Vec::with_capacity(data.len());
+
+        data.iter().for_each(|row| {
+            ids.push(row.id);
+            sources.push(row.source);
+            datasets.push(row.dataset);
+            start_dates.push(row.start_date);
+            end_dates.push(row.end_date);
+        });
+
+        sqlx::query_as!(
+            Overlap,
+            r#"
+            SELECT dataset.name AS dataset_name, data.start_date, data.end_date, count(*) AS "rows!"
+            FROM data
+            JOIN UNNEST ($1::bigint[], $2::int[], $3::int[], $4::date[], $5::date[])
+                AS new (id, source, dataset, start_date, end_date)
+                USING (id, source, dataset, start_date, end_date)
+            JOIN dataset ON dataset.id = data.dataset
+            GROUP BY dataset.name, data.start_date, data.end_date
+            ORDER BY dataset.name, data.start_date, data.end_date
+            "#,
+            &ids,
+            &sources,
+            &datasets,
+            &start_dates,
+            &end_dates,
+        )
+        .fetch_all(&*self.pool)
+        .await
+    }
+
+    /// The counties that changed between Census vintages which `source` already has data for,
+    /// in each of these datasets and dates
+    pub async fn stored_counties_with_vintages(
+        &self,
+        source: i32,
+        dates: &HashSet<(i32, Date, Date)>,
+    ) -> Result<Vec<StoredCounty>, sqlx::Error> {
+        let (datasets, (start_dates, end_dates)): (Vec<i32>, (Vec<Date>, Vec<Date>)) = dates
+            .iter()
+            .map(|&(dataset, start_date, end_date)| (dataset, (start_date, end_date)))
+            .unzip();
+        sqlx::query_as(
+            "
+            SELECT DISTINCT data.dataset, data.start_date, data.end_date,
+                geo_id.id, geo_id.name, geo_id.since, geo_id.until
+            FROM data
+            JOIN UNNEST($1::int[], $2::date[], $3::date[]) AS upload (dataset, start_date, end_date)
+                USING (dataset, start_date, end_date)
+            JOIN geo_id ON geo_id.id = data.id AND geo_id.geography_type = data.geography_type
+            WHERE data.source = $4
+            AND (geo_id.since IS NOT NULL OR geo_id.until IS NOT NULL)
+            ",
+        )
+        .bind(datasets)
+        .bind(start_dates)
+        .bind(end_dates)
+        .bind(source)
+        .fetch_all(&*self.pool)
+        .await
+    }
+
     pub async fn delete_by_dataset(&self, dataset: i32) -> Result<PgQueryResult, sqlx::Error> {
         sqlx::query!("DELETE FROM data WHERE dataset = $1", dataset)
             .execute(&*self.pool)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{dao::Database, date::from_ymd};
+    use sqlx::PgPool;
+    use std::collections::HashSet;
+
+    #[sqlx::test]
+    async fn it_finds_the_stored_counties_that_changed(pool: PgPool) {
+        let source = sqlx::query_scalar!(
+            "INSERT INTO data_source (name, description, link)
+             VALUES ('vintage test', 'test source', 'https://example.com')
+             RETURNING id"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let dataset = sqlx::query_scalar!(
+            "INSERT INTO dataset (short_name, name, description, units, geography_type)
+             VALUES ('vintage_test', 'Vintage Test', 't', 't', 1)
+             RETURNING id"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // Fairfield (a county until 2021) and Essex, Massachusetts (unchanged) in 2020 and 2022
+        for year in ["2020", "2022"] {
+            sqlx::query(
+                "INSERT INTO data (dataset, source, start_date, end_date, value, geography_type, id)
+                 SELECT $1, $2, ($3 || '-01-01')::date, ($3 || '-12-31')::date, 1.0, 1, id
+                 FROM unnest(ARRAY[9001, 25009]::bigint[]) AS id",
+            )
+            .bind(dataset)
+            .bind(source)
+            .bind(year)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let year = |year| {
+            (
+                dataset,
+                from_ymd(year, 1, 1).unwrap(),
+                from_ymd(year, 12, 31).unwrap(),
+            )
+        };
+        let stored = Database::from_pool(pool)
+            .data
+            .stored_counties_with_vintages(source, &HashSet::from([year(2022)]))
+            .await
+            .unwrap();
+        let stored: Vec<_> = stored
+            .iter()
+            .map(|row| (row.start_date, row.county.id, row.county.until))
+            .collect();
+        assert_eq!(stored, vec![(year(2022).1, 9001, Some(2021))]);
     }
 }
