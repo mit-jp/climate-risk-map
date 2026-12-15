@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import css from './DataSelector.module.css'
 import DataSourceSelector from './DatasetSelector'
 import { MapVisualization, MapVisualizationId, GeographyType } from './MapVisualization'
-import YearSelector, { readable } from './YearSelector'
+import YearSelector, { needsDates, readable } from './YearSelector'
 import { changeDataSource, changeDateRange, changeMapSelection, selectSelections } from './appSlice'
 import { RootState } from './store'
 import { useGetSubcategoriesQuery } from './MapApi'
@@ -64,7 +64,12 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
             <label className={css.label} htmlFor={map.id.toString()}>
                 <div className={css.name}>{map.displayName}</div>
                 {selection !== undefined && shouldShowYearLabel(map) && (
-                    <div className={css.year}>{readable(selection.dateRange)}</div>
+                    <div className={css.year}>
+                        {readable(
+                            selection.dateRange,
+                            needsDates(map.date_ranges_by_source[selection.dataSource] ?? [])
+                        )}
+                    </div>
                 )}
             </label>
             {selection !== undefined && shouldShowYearSelector(map) && (
