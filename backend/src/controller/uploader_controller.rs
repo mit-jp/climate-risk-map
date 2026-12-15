@@ -284,6 +284,35 @@ struct UploadForm {
 /// can't have two counties with contradictory vintages, like one of Connecticut's counties
 /// (until 2021) and one of its planning regions (since 2022). A file may have both for
 /// different dates.
+///
+/// # Examples
+///
+/// Fairfield (9001) was a Connecticut county until 2021. Capitol (9110) has been one of its
+/// planning regions since 2022, and Chugach (2063) an Alaska county since 2019.
+///
+/// Rejected, because no vintage has both Fairfield and Capitol:
+///
+/// ```csv
+/// id,date,value
+/// 9001,2022,1
+/// 9110,2022,2
+/// ```
+///
+/// Accepted, because each date has the counties of one vintage:
+///
+/// ```csv
+/// id,date,value
+/// 9001,2021,1
+/// 9110,2022,2
+/// ```
+///
+/// Accepted, because the 2019 to 2021 vintages have both Fairfield and Chugach:
+///
+/// ```csv
+/// id,date,value
+/// 9001,2020,1
+/// 2063,2020,2
+/// ```
 fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
     // for each dataset and date, the county that was replaced first and the newest county
