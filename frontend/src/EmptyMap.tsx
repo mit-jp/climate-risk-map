@@ -26,8 +26,7 @@ function EmptyMap({ map, transform }: { map: GeoMap; transform?: string }) {
         <g transform={transform} style={ZOOM_TRANSITION}>
             {borders.map((region) => (
                 <path
-                    // Somaliland has no id in world.json (it's no country of its own in ISO 3166), so use its name
-                    key={map.region === 'USA' ? 'nation' : region.id ?? region.properties?.name}
+                    key={map.region === 'USA' ? 'nation' : region.id}
                     d={path(region)!}
                     stroke="white"
                     fill="#eee"
