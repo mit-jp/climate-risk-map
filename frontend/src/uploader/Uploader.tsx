@@ -139,12 +139,20 @@ function Error({
                 return (
                     <>
                         <p>
-                            Column {e.info.dataset} has counties of different years for{' '}
-                            {e.info.start_date} to {e.info.end_date}: {e.info.earlier.name} (
-                            {e.info.earlier.id}) was replaced after {e.info.earlier.until}, and{' '}
-                            {e.info.later.name} ({e.info.later.id}) is new in {e.info.later.since}.
+                            Counties change over time, and column {e.info.dataset} has both an old
+                            county and a newer one for {e.info.start_date} to {e.info.end_date}:
                         </p>
-                        <p>Use one year&apos;s counties for each date.</p>
+                        <ul>
+                            <li>
+                                {e.info.earlier.name} ({e.info.earlier.id}), which was a county
+                                until {e.info.earlier.until}
+                            </li>
+                            <li>
+                                {e.info.later.name} ({e.info.later.id}), which has been a county
+                                since {e.info.later.since}
+                            </li>
+                        </ul>
+                        <p>Use the counties of one year for each date.</p>
                     </>
                 )
             default: {

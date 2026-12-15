@@ -53,7 +53,7 @@ enum Error {
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
     InvalidGeoIds(Vec<GeoId>),
     #[display(
-        fmt = "{} ({}) and {} ({}) are counties of different years, but column {dataset} has both for {start_date} to {end_date}",
+        fmt = "Counties change over time, and column {dataset} has both an old county, {} ({}), and a newer one, {} ({}), for {start_date} to {end_date}. Use the counties of one year.",
         "earlier.name",
         "earlier.id",
         "later.name",
