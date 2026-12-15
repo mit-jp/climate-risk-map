@@ -1,4 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/dist/query'
+import { Interval } from 'luxon'
 import { useMemo, useRef, useState } from 'react'
 import DataProcessor from '../DataProcessor'
 import EmptyMap from '../EmptyMap'
@@ -26,16 +27,17 @@ import EmptyDatasetSelector from './EmptyDatasetSelector'
 type Props = {
     map: GeoMap
     selection: MapVisualization | undefined
+    year: Interval | undefined
     detailedView: boolean
     isNormalized: boolean
     tab: Tab
     tabs: Tab[]
 }
 
-function EditorMap({ map, selection, detailedView, isNormalized, tab, tabs }: Props) {
+function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs }: Props) {
     const queryParams = useMemo(
-        () => (selection ? getDataQueryParams(selection) : undefined),
-        [selection]
+        () => (selection && year ? getDataQueryParams(selection, year) : undefined),
+        [selection, year]
     )
     const [deleteMap] = useDeleteMapVisualizationMutation()
     const [publish] = usePublishMapVisualizationMutation()

@@ -71,6 +71,7 @@ const server = setupServer(
     http.get('/api/data-category', () =>
         HttpResponse.json([{ id: 9, name: 'health', normalized: false }])
     ),
+    http.get('/api/subcategory', () => HttpResponse.json([{ id: 1, name: 'air' }])),
     http.get('/api/map-visualization/71/data', () => HttpResponse.text('id,value\n1,1')),
     http.get(/\.json$/, () => HttpResponse.json(jsonFile)),
     http.get('/api/data/:id', () => HttpResponse.text('state_id,county_id,value')),

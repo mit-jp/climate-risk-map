@@ -1,4 +1,4 @@
-import { Key } from 'react'
+import { Key, ReactNode } from 'react'
 import css from './DataSelector.module.css'
 
 function SelectorList<Item, Id extends Key>({
@@ -7,12 +7,15 @@ function SelectorList<Item, Id extends Key>({
     onClick,
     id,
     label,
+    selectedDetail,
 }: {
     items: Item[]
     selectedId: Id | undefined
     onClick: (item: Item) => void
     id: (item: Item) => Id
-    label: (item: Item) => string
+    label: (item: Item) => ReactNode
+    /** Shown below the selected item */
+    selectedDetail?: ReactNode
 }) {
     return (
         <form id={css.dataSelector}>
@@ -30,6 +33,7 @@ function SelectorList<Item, Id extends Key>({
                     <label className={css.label} htmlFor={id(item).toString()}>
                         {label(item)}
                     </label>
+                    {selectedId === id(item) && selectedDetail}
                 </div>
             ))}
         </form>

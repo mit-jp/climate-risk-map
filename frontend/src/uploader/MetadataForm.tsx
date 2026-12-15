@@ -9,10 +9,11 @@ import css from './Uploader.module.css'
 import {
     Dataset,
     createDataset,
-    setDateColumn,
+    setEndDateColumn,
     setExistingSource,
     setGeographyType,
     setIdColumn,
+    setStartDateColumn,
     toggleExistingSource,
 } from './uploaderSlice'
 
@@ -20,7 +21,7 @@ function getPossibleColumns(
     columns: string[],
     datasets: Dataset[],
     idColumn: string | undefined,
-    dateColumn: string | undefined,
+    dateColumns: string[],
     datasetId: string
 ): string[] {
     const otherDatasetColumns = datasets
@@ -31,7 +32,7 @@ function getPossibleColumns(
         columns.filter(
             (column) =>
                 column !== idColumn &&
-                column !== dateColumn &&
+                !dateColumns.includes(column) &&
                 !otherDatasetColumns.includes(column)
         ) ?? []
     )
@@ -40,7 +41,8 @@ function getPossibleColumns(
 export default function MetadataForm({
     geographyType,
     idColumn,
-    dateColumn,
+    startDateColumn,
+    endDateColumn,
     source,
     datasets,
     geographyTypes,
@@ -81,14 +83,31 @@ export default function MetadataForm({
             </Select>
 
             <h2>
-                Select <span className={css.dateColumn}>year column</span>
+                Select <span className={css.dateColumn}>date columns</span>
             </h2>
+            <p>
+                Dates can be a year (2021), a month (2021-03), or a date (2021-03-15). If you supply
+                only a start year, month, or date, the end-date will automatically be filled in as
+                the end of that year, month, or day.
+            </p>
             <Select
                 required
-                label="Date"
-                onChange={(e) => dispatch(setDateColumn(e.target.value))}
-                value={dateColumn}
+                label="Start date column"
+                onChange={(e) => dispatch(setStartDateColumn(e.target.value))}
+                value={startDateColumn}
             >
+                {columns.map((column) => (
+                    <option value={column} key={column}>
+                        {column}
+                    </option>
+                ))}
+            </Select>
+            <Select
+                label="End date column"
+                onChange={(e) => dispatch(setEndDateColumn(e.target.value))}
+                value={endDateColumn}
+            >
+                <option value="">No end date column</option>
                 {columns.map((column) => (
                     <option value={column} key={column}>
                         {column}
@@ -132,7 +151,7 @@ export default function MetadataForm({
                         columns,
                         datasets,
                         idColumn,
-                        dateColumn,
+                        [startDateColumn, endDateColumn],
                         dataset.id
                     )}
                     deletable={datasets.length > 1}

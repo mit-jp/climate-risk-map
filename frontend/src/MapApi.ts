@@ -171,7 +171,8 @@ export type UploadError =
     | { name: 'InvalidMetadata'; info: string }
     | { name: 'MissingFile' }
     | { name: 'Internal'; info: string }
-    | { name: 'InvalidYear'; info: { year: string; row: number } }
+    | { name: 'InvalidDate'; info: { column: string; value: string; row: number } }
+    | { name: 'EndBeforeStart'; info: { start_date: string; end_date: string; row: number } }
     | { name: 'InvalidCsv'; info: string }
 
 const transformCountySummary = (csv: DSVParsedArray<CountyCsvRow>): Percentiles => {
