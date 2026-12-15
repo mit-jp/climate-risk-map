@@ -11,20 +11,20 @@ const CT_REGIONS = ['09110', '09120', '09130', '09140', '09150', '09160', '09170
 const UNCHANGED = 3214
 
 describe('USACounties', () => {
-    it('draws the counties from before a change for data that has them', () => {
+    it('draws the counties of the vintage that the data is from', () => {
         const ids = countyIds([9001, 2261, 25009])
         expect(ids).toEqual(expect.arrayContaining([...CT_COUNTIES, '02261', '25009']))
         expect(ids).toHaveLength(UNCHANGED + CT_COUNTIES.length + 1)
     })
 
-    it("picks each state's version on its own", () => {
+    it('draws a vintage between two changes', () => {
         // the 2019–2021 vintages: Alaska has changed, Connecticut hasn't yet
         const ids = countyIds([9001, 2063])
         expect(ids).toEqual(expect.arrayContaining([...CT_COUNTIES, '02063', '02066']))
         expect(ids).toHaveLength(UNCHANGED + CT_COUNTIES.length + 2)
     })
 
-    it('draws the newest counties of a state that the data has none of', () => {
+    it('draws the newest counties for data that has none of the changed ones', () => {
         const ids = countyIds([25009])
         expect(ids).toEqual(expect.arrayContaining([...CT_REGIONS, '02063', '02066']))
         expect(ids).toHaveLength(UNCHANGED + CT_REGIONS.length + 2)
@@ -37,7 +37,7 @@ describe('USACounties', () => {
 })
 
 describe('mismatchedCounties', () => {
-    it('finds the counties that the datasets have different versions of', () => {
+    it('finds the counties in the data that no one vintage has', () => {
         const mismatched = mismatchedCounties(map, [
             [
                 [9001, 1],
@@ -51,7 +51,7 @@ describe('mismatchedCounties', () => {
             ],
         ])
         expect([...mismatched.keys()]).toEqual([9])
-        expect([...mismatched.get(9)!].sort()).toEqual([...CT_COUNTIES, ...CT_REGIONS].map(Number))
+        expect([...mismatched.get(9)!].sort()).toEqual([9001, 9110])
     })
 
     it('finds none when a dataset has no data for the state', () => {
