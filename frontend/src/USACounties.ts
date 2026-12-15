@@ -8,10 +8,6 @@ import { GeoId, stateId } from './appSlice'
 type Ids = { has: (id: GeoId) => boolean }
 type VintageRange = [since: number, until: number]
 
-// Counties change from one Census vintage (a year) to the next, and data keeps the ids of its
-// own vintage. So usa.json has both the old and the new counties, and says which is which:
-// Connecticut's eight counties have `until: 2021` in their properties, and the planning regions
-// that replaced them have `since: 2022`. A county with neither is in every vintage.
 const vintageRange = ({ properties }: Feature): VintageRange => [
     properties?.since ?? -Infinity,
     properties?.until ?? Infinity,
