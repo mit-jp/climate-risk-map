@@ -4,9 +4,6 @@
     width: 100%;
 }
 
-/* We can't act on this note, so we keep it quieter than the map and its buttons.
-   We reuse the small gray text style of the year beside each metric name
-   instead of defining another one. */
 .state-level-note {
     composes: year from './DataSelector.module.css';
     margin: 0 1em 1em;
