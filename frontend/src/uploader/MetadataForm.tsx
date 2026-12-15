@@ -96,9 +96,9 @@ export default function MetadataForm({
                 Select <span className={css.dateColumn}>date columns</span>
             </h2>
             <p>
-                Dates can be a year (2021), a month (2021-03), or a date (2021-03-15).
-                If you supply only a start year, month, or date, the end-date will
-                automatically be filled in as the end of that year, month, or day.
+                Dates can be a year (2021), a month (2021-03), or a date (2021-03-15). If you supply
+                only a start year, month, or date, the end-date will automatically be filled in as
+                the end of that year, month, or day.
             </p>
             <TextField
                 select
