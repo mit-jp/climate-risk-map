@@ -204,7 +204,7 @@ export const appSlice = createSlice({
                     break
                 }
                 case 'WorldAdm1': {
-                    // Zoom to the clicked region's country, like a county zooms to its state.
+                    // Zoom to the clicked region's country
                     // Zoom out if the selected region is clicked again,
                     // or if the "Zoom Out" button is clicked.
                     state.zoomTo =

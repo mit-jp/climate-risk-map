@@ -261,7 +261,7 @@ SELECT
     adm1.id,
     region.id,
     region.name,
-    CASE WHEN region.country IS NULL THEN NULL ELSE country.id END,
+    country.id,
     region.country
 FROM
     geography_type AS adm1,
@@ -1241,7 +1241,6 @@ FROM
             (971, 'Scotland', 826),
             (972, 'Wales', 826),
             (973, 'England', 826),
-            (974, 'Unnamed region', NULL),
             (975, 'Abkhazia', 268),
             (976, 'Ajaria', 268),
             (977, 'Guria', 268),

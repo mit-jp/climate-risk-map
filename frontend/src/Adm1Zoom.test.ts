@@ -14,12 +14,12 @@ const square = (x: number, y: number, size: number): number[][][] => [
 
 const region = (
     id: number,
-    country: number | undefined,
+    country: number,
     ...polygons: number[][][][]
 ): Feature<Geometry, GeoJsonProperties> => ({
     type: 'Feature',
     id,
-    properties: country === undefined ? {} : { country },
+    properties: { country },
     geometry: { type: 'MultiPolygon', coordinates: polygons },
 })
 
@@ -30,7 +30,6 @@ const regions = [
     region(2, 840, square(125, 100, 20), square(600, 300, 1)),
     region(3, 840, square(800, 400, 5)),
     region(4, 124, square(100, 50, 40)),
-    region(5, undefined, square(10, 10, 2)),
 ]
 
 describe('adm1ZoomBounds', () => {
@@ -59,13 +58,6 @@ describe('adm1ZoomBounds', () => {
         expect(adm1ZoomBounds(regions, 4)).toEqual([
             [100, 50],
             [140, 90],
-        ])
-    })
-
-    it('zooms to a region with no country on its own', () => {
-        expect(adm1ZoomBounds(regions, 5)).toEqual([
-            [10, 10],
-            [12, 12],
         ])
     })
 

@@ -12,8 +12,8 @@ const GAP = 12
 
 const path = geoPath()
 
-const countryOf = (properties: GeoJsonProperties): number | undefined =>
-    typeof properties?.country === 'number' ? properties.country : undefined
+const countryOf = (region: Feature<Geometry, GeoJsonProperties>): number | undefined =>
+    region.properties?.country
 
 type Polygon = { regionId: number; bounds: Bounds; area: number }
 
@@ -50,7 +50,6 @@ const union = (boxes: Bounds[]): Bounds => [
  * The bounds to zoom to when an ADM1 region is clicked: the part of its country that the
  * region's largest polygon is in. A country's polygons are grouped with their neighbors, so
  * a country with land far apart (the United States, France, Fiji) zooms to the part clicked.
- * A region with no country zooms to itself.
  */
 export const adm1ZoomBounds = (
     regions: Feature<Geometry, GeoJsonProperties>[],
@@ -60,12 +59,9 @@ export const adm1ZoomBounds = (
     if (!clicked) {
         return undefined
     }
-    const country = countryOf(clicked.properties)
-    const polygons = (
-        country === undefined
-            ? [clicked]
-            : regions.filter((region) => countryOf(region.properties) === country)
-    ).flatMap(polygonsOf)
+    const polygons = regions
+        .filter((region) => countryOf(region) === countryOf(clicked))
+        .flatMap(polygonsOf)
     const home = polygons
         .filter((polygon) => polygon.regionId === regionId)
         .reduce((largest, polygon) => (polygon.area > largest.area ? polygon : largest))
