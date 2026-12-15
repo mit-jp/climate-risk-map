@@ -55,6 +55,7 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+
 /** The "About this data" and "About this dataset" dropdowns for one map */
 function MapDescription({
     map,
@@ -67,39 +68,9 @@ function MapDescription({
     return (
         <>
             <DataDescription name={map.displayName} description={map.description} />
-            {dataSource && <DataSourceDescription dataSource={dataSource} />}
+            {/* an empty cell keeps the next map's dropdowns in their grid columns */}
+            {dataSource ? <DataSourceDescription dataSource={dataSource} /> : <div />}
         </>
-    )
-}
-
-/** One set of dropdowns, or a titled box of them per map when several are combined */
-function MapDescriptions({
-    maps,
-    selections,
-}: {
-    maps: MapVisualization[]
-    selections: MapSelection[]
-}) {
-    const selectionOf = (map: MapVisualization) =>
-        selections.find((selection) => selection.mapVisualization === map.id)
-    if (maps.length === 1) {
-        return (
-            <div className={css.dataDescriptions} id="data-desc">
-                <MapDescription map={maps[0]} selection={selectionOf(maps[0])} />
-            </div>
-        )
-    }
-    return (
-        <div id="data-desc">
-            {maps.map((map) => (
-                <section key={map.id} className={css.mapDescriptionGroup}>
-                    <h3>{map.displayName}</h3>
-                    <div className={css.dataDescriptions}>
-                        <MapDescription map={map} selection={selectionOf(map)} />
-                    </div>
-                </section>
-            ))}
-        </div>
     )
 }
 
@@ -298,7 +269,17 @@ function MapWrapper({
                 {map && (
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}
-                {maps.length > 0 && <MapDescriptions maps={maps} selections={selections} />}
+                <div className={css.dataDescriptions} id="data-desc">
+                    {maps.map((map) => (
+                        <MapDescription
+                            key={map.id}
+                            map={map}
+                            selection={selections.find(
+                                (selection) => selection.mapVisualization === map.id
+                            )}
+                        />
+                    ))}
+                </div>
             </div>
             <MapTooltip
                 data={processedData}
