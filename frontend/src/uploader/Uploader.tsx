@@ -152,7 +152,6 @@ function Error({
                                 since {e.info.later.since}
                             </li>
                         </ul>
-                        <p>Use the counties of one year for each date.</p>
                     </>
                 )
             default: {
