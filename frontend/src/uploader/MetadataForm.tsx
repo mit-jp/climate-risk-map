@@ -96,10 +96,10 @@ export default function MetadataForm({
                 Select <span className={css.dateColumn}>date columns</span>
             </h2>
             <p>
-                Dates can be a year (2021), a date (2021-03-15), or an ISO 8601 timestamp
-                (2021-03-15T12:00:00Z). A year means January 1 as a start date and December 31 as an
-                end date. Without an end date column, each row covers the year or day in its start
-                date column.
+                Dates can be a year (2021), a month (2021-03), a date (2021-03-15), or an ISO 8601
+                timestamp (2021-03-15T12:00:00Z). A year or month means its first day as a start
+                date and its last day as an end date. Without an end date column, each row covers
+                the year, month, or day in its start date column.
             </p>
             <Select
                 required

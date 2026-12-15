@@ -11,7 +11,7 @@ use actix_web::{
     http::{StatusCode, Uri},
     post, web, HttpResponse,
 };
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, FixedOffset, Months, NaiveDate, NaiveDateTime};
 use derive_more::Display;
 use serde::Serialize;
 use std::{
@@ -109,18 +109,32 @@ enum Bound {
     End,
 }
 
-/// Parses a year ("2021"), an ISO 8601 date ("2021-03-15") or an ISO 8601
-/// date-time ("2021-03-15T12:00:00", optionally with an offset like "Z" or
-/// "-05:00"). A year means its first day as a start date and its last day as
-/// an end date. A date-time keeps only its date, as written.
+fn all_digits(s: &str, len: usize) -> bool {
+    s.len() == len && s.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Parses a year ("2021"), a month ("2021-03"), an ISO 8601 date
+/// ("2021-03-15") or an ISO 8601 date-time ("2021-03-15T12:00:00", optionally
+/// with an offset like "Z" or "-05:00"). A year or month means its first day
+/// as a start date and its last day as an end date. A date-time keeps only
+/// its date, as written, since the data table stores dates.
 fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
     let value = value.trim();
-    if value.len() == 4 && value.chars().all(|c| c.is_ascii_digit()) {
+    if all_digits(value, 4) {
         let year = value.parse().ok()?;
         return match bound {
             Bound::Start => NaiveDate::from_ymd_opt(year, 1, 1),
             Bound::End => NaiveDate::from_ymd_opt(year, 12, 31),
         };
+    }
+    if let Some((year, month)) = value.split_once('-') {
+        if all_digits(year, 4) && all_digits(month, 2) {
+            let first_day = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)?;
+            return match bound {
+                Bound::Start => Some(first_day),
+                Bound::End => first_day.checked_add_months(Months::new(1))?.pred_opt(),
+            };
+        }
     }
     value
         .parse::<NaiveDate>()
@@ -180,8 +194,8 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             row: i,
         })?;
 
-        // Without an end date column, a row covers the whole period its
-        // start value names: all of a year, or a single day.
+        // Without an end date column, the start value's precision sets the
+        // period a row covers: a year, a month, or a single day.
         let end_date_column = metadata
             .end_date_column
             .as_deref()
@@ -453,6 +467,14 @@ mod tests {
     }
 
     #[test]
+    fn it_parses_a_month_as_its_first_or_last_day() {
+        assert_eq!(parse_date("2021-03", Bound::Start), Some(date(2021, 3, 1)));
+        assert_eq!(parse_date("2021-03", Bound::End), Some(date(2021, 3, 31)));
+        assert_eq!(parse_date("2024-02", Bound::End), Some(date(2024, 2, 29)));
+        assert_eq!(parse_date("2021-12", Bound::End), Some(date(2021, 12, 31)));
+    }
+
+    #[test]
     fn it_parses_iso_dates_and_date_times() {
         for bound in [Bound::Start, Bound::End] {
             assert_eq!(parse_date("2021-03-15", bound), Some(date(2021, 3, 15)));
@@ -482,6 +504,8 @@ mod tests {
             "20210315",
             "2021-2023",
             "2021-13-01",
+            "2021-13",
+            "2021-3",
             "2021-02-30",
             "03/15/2021",
         ] {
