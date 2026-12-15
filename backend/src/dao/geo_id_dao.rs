@@ -70,8 +70,8 @@ impl<'c> Table<'c, GeoId> {
         .await
     }
 
-    /// The vintages of the ids that aren't in every Census vintage
-    pub async fn vintages(
+    /// Find which of these counties have a `since` or an `until`
+    pub async fn counties_with_vintages(
         &self,
         geography_type: i32,
         ids: &[i64],
@@ -107,7 +107,10 @@ mod tests {
         let geo_ids = Database::from_pool(pool).geo_id;
         // Fairfield (Connecticut's counties ended in 2021), Capitol (its planning regions began
         // in 2022), and Essex, Massachusetts, which hasn't changed
-        let vintages = geo_ids.vintages(1, &[9001, 9110, 25009]).await.unwrap();
+        let vintages = geo_ids
+            .counties_with_vintages(1, &[9001, 9110, 25009])
+            .await
+            .unwrap();
         let vintages: Vec<_> = vintages
             .iter()
             .map(|county| (county.id, county.since, county.until))

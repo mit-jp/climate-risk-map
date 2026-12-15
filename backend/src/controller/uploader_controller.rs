@@ -410,7 +410,7 @@ async fn upload(
     let vintages = app_state
         .database
         .geo_id
-        .vintages(metadata.geography_type, &ids)
+        .counties_with_vintages(metadata.geography_type, &ids)
         .await?;
     check_county_vintages(&data, &vintages)?;
 
