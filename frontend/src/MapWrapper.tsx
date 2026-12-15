@@ -246,7 +246,7 @@ function MapWrapper({
                 </svg>
                 {isStateLevelOnlyData && (
                     <p className={css.stateLevelNote}>
-                        This data is only available by state, so you can&apos;t zoom into a state.
+                        You can&apos;t zoom into a state while state-level data is selected.
                     </p>
                 )}
                 {map && (
