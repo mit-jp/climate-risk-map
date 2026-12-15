@@ -117,8 +117,8 @@ fn all_digits(s: &str, len: usize) -> bool {
 
 /// Parses a year ("2021"), a month ("2021-03") or a date ("2021-03-15"). A
 /// year or month means its first day as a start date and its last day as an
-/// end date. Timestamps are rejected: the data table stores dates, so a time
-/// of day can't be kept.
+/// end date. Timestamps are rejected: the data table stores dates, so we'd
+/// silently lose time resolution when saving a timestamp to the database.
 fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
     let value = value.trim();
     if all_digits(value, 4) {
