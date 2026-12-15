@@ -1,5 +1,6 @@
 import { Button, MenuItem, Select } from '@mui/material'
 import { skipToken } from '@reduxjs/toolkit/dist/query'
+import { Interval } from 'luxon'
 import { useMemo, useRef, useState } from 'react'
 import DataProcessor from '../DataProcessor'
 import EmptyMap from '../EmptyMap'
@@ -14,7 +15,13 @@ import {
 } from '../MapApi'
 import { EmptyMapTitle } from '../MapTitle'
 import MapTooltip from '../MapTooltip'
-import { MapVisualization, getDataQueryParams } from '../MapVisualization'
+import {
+    MapVisualization,
+    getDataQueryParams,
+    getDefaultDateRange,
+    getDefaultSource,
+} from '../MapVisualization'
+import YearSelector from '../YearSelector'
 import { GeoMap } from '../appSlice'
 import DatasetSelector from './DatasetSelector'
 import { isDrafts } from './Editor'
@@ -33,9 +40,19 @@ type Props = {
 }
 
 function EditorMap({ map, selection, detailedView, isNormalized, tab, tabs }: Props) {
+    // Choosing a year here only previews that year's data; it doesn't change the map's default year.
+    const [chosenYear, setChosenYear] = useState<{ mapId: number; year: Interval }>()
+    const years = selection
+        ? selection.date_ranges_by_source[getDefaultSource(selection)] ?? []
+        : []
+    const chosen = chosenYear?.mapId === selection?.id ? chosenYear?.year : undefined
+    const year =
+        chosen && years.some((y) => y.equals(chosen))
+            ? chosen
+            : selection && getDefaultDateRange(selection)
     const queryParams = useMemo(
-        () => (selection ? getDataQueryParams(selection) : undefined),
-        [selection]
+        () => (selection && year ? getDataQueryParams(selection, year) : undefined),
+        [selection, year]
     )
     const [deleteMap] = useDeleteMapVisualizationMutation()
     const [publish] = usePublishMapVisualizationMutation()
@@ -73,6 +90,16 @@ function EditorMap({ map, selection, detailedView, isNormalized, tab, tabs }: Pr
                 <EditorMapTitle mapVisualization={selection} key={selection.id} />
             ) : (
                 <EmptyMapTitle />
+            )}
+            {year && (
+                <YearSelector
+                    id="editor-year"
+                    years={years}
+                    selectedYear={year}
+                    onChange={(newYear) =>
+                        selection && setChosenYear({ mapId: selection.id, year: newYear })
+                    }
+                />
             )}
             <svg viewBox="0, 0, 1175, 610">
                 {processedData && selection ? (
