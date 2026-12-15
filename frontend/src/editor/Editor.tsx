@@ -56,7 +56,6 @@ function Editor() {
     const map = useSelector((state: RootState) => state.editor.map)
     const selection = isUninitialized ? undefined : selectedMapVisualization
 
-    // Choosing a year only previews that year's data; it doesn't change the map's default year.
     const [chosenYear, setChosenYear] = useState<{ mapId: number; year: Interval }>()
     const years = selection
         ? selection.date_ranges_by_source[getDefaultSource(selection)] ?? []
@@ -67,8 +66,6 @@ function Editor() {
             ? chosen
             : selection && getDefaultDateRange(selection)
 
-    // Show the year the same way the public map's list does: beside the name when there's
-    // only one, and as a picker below the name when there are several.
     const label = (item: MapVisualization) =>
         item.id === selection?.id && year && years.length === 1 ? (
             <>
