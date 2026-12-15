@@ -109,7 +109,7 @@ function MapTitle({
             <p id={css.mapSubtitle}>{getSubtitle(countyId, region, counties)}</p>
             {showStateLevelWarning && (
                 <div className={`${css.warning} ${zoomTo ? css.zoomed : ''}`}>
-                    <h3>⚠️ Data Limitation Notice</h3>
+                    <h3>Data Limitation Notice</h3>
                     <p>
                         This dataset contains state-level data. <br /> For accurate analysis, we
                         have disabled state analysis while state-level data is enabled.
@@ -118,7 +118,7 @@ function MapTitle({
             )}
             {states && (
                 <div className={css.warning}>
-                    <h3>⚠️ Some counties can&apos;t be combined</h3>
+                    <h3>Some counties can&apos;t be combined</h3>
                     <p>
                         The counties of{' '}
                         {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
