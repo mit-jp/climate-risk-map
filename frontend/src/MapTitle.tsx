@@ -40,7 +40,6 @@ type Props = {
     selectedMapVisualizations: MapVisualization[]
     isNormalized: boolean
     showStateLevelWarning: boolean
-    /** The states whose counties can't be combined: the selected data has different versions of them */
     statesWithMismatchedCounties: GeoId[]
 }
 
