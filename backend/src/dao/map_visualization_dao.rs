@@ -3,9 +3,6 @@ use crate::model::map_visualization::{Creator, MapVisualization, Patch};
 use derive_more::Display;
 use sqlx::postgres::PgQueryResult;
 
-/// PostgreSQL SQLSTATE for `foreign_key_violation`.
-const FOREIGN_KEY_VIOLATION: &str = "23503";
-
 #[derive(Debug, Display)]
 pub enum DeleteError {
     #[display(fmt = "Map visualization {_0} is published. Unpublish it before deleting it.")]
@@ -49,9 +46,12 @@ macro_rules! select {
                 map.legend_formatter_type,
                 map.legend_decimals,
                 map.show_pdf as "show_pdf!",
-                map.default_start_date,
-                map.default_end_date,
-                map.default_source,
+                -- a deleted default source takes its default dates with it
+                CASE WHEN map.default_source IS NULL OR default_source.id IS NOT NULL
+                    THEN map.default_start_date END AS default_start_date,
+                CASE WHEN map.default_source IS NULL OR default_source.id IS NOT NULL
+                    THEN map.default_end_date END AS default_end_date,
+                default_source.id as "default_source?",
                 map.color_domain as "color_domain!",
                 array_sort(map.pdf_domain) as "pdf_domain!",
                 map."name",
@@ -75,12 +75,17 @@ macro_rules! select {
                 INNER JOIN dataset ON map.dataset = dataset.id
                 INNER JOIN color_palette ON map.color_palette = color_palette.id
                 INNER JOIN scale_type ON map.scale_type = scale_type.id
+                LEFT JOIN data_source AS default_source
+                    ON default_source.id = map.default_source AND default_source.deleted_at IS NULL
             "#
             + $join_type
             + " map_visualization_collection ON map.id = map_visualization_collection.map_visualization"
-            $( + " WHERE dataset.geography_type = $1", $geography_type)?
-            $( + " WHERE map.id = $1", $id)?
-            $( + " WHERE map.dataset = $1", $dataset)?
+            // a map published only to deleted tabs counts as a draft
+            + " AND map_visualization_collection.category IN (SELECT id FROM data_category WHERE deleted_at IS NULL)"
+            + " WHERE map.deleted_at IS NULL AND dataset.deleted_at IS NULL"
+            $( + " AND dataset.geography_type = $1", $geography_type)?
+            $( + " AND map.id = $1", $id)?
+            $( + " AND map.dataset = $1", $dataset)?
         )
     };
 }
@@ -177,27 +182,53 @@ impl<'c> Table<'c, MapVisualization> {
         .await
     }
 
+    /// Marks a draft map deleted. A map published to a tab has to be
+    /// unpublished first, as before soft deletes.
     pub async fn delete(&self, id: i32) -> Result<(), DeleteError> {
-        sqlx::query!("DELETE FROM map_visualization WHERE id = $1", id)
-            .execute(&*self.pool)
-            .await
-            .map_err(|e| match &e {
-                // The only foreign key referencing map_visualization is the
-                // collection table, so a violation means the map is published.
-                sqlx::Error::Database(db)
-                    if db.code().as_deref() == Some(FOREIGN_KEY_VIOLATION) =>
-                {
-                    DeleteError::Published(id)
-                }
-                _ => DeleteError::Database(e),
-            })?;
+        let result = sqlx::query!(
+            "
+            UPDATE map_visualization SET deleted_at = now()
+            WHERE id = $1
+            AND deleted_at IS NULL
+            AND NOT EXISTS (
+                SELECT 1 FROM map_visualization_collection
+                JOIN data_category ON data_category.id = map_visualization_collection.category
+                WHERE map_visualization_collection.map_visualization = $1
+                AND data_category.deleted_at IS NULL
+            )
+            ",
+            id
+        )
+        .execute(&*self.pool)
+        .await
+        .map_err(DeleteError::Database)?;
+        if result.rows_affected() == 0 && self.is_published(id).await? {
+            return Err(DeleteError::Published(id));
+        }
         Ok(())
     }
 
-    pub async fn delete_by_dataset(&self, dataset_id: i32) -> Result<PgQueryResult, sqlx::Error> {
+    async fn is_published(&self, id: i32) -> Result<bool, DeleteError> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM map_visualization_collection
+                JOIN data_category ON data_category.id = map_visualization_collection.category
+                WHERE map_visualization_collection.map_visualization = $1
+                AND data_category.deleted_at IS NULL
+            ) AS "published!"
+            "#,
+            id
+        )
+        .fetch_one(&*self.pool)
+        .await
+        .map_err(DeleteError::Database)
+    }
+
+    pub async fn restore(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
         sqlx::query!(
-            "DELETE FROM map_visualization WHERE dataset = $1",
-            dataset_id
+            "UPDATE map_visualization SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL",
+            id
         )
         .execute(&*self.pool)
         .await

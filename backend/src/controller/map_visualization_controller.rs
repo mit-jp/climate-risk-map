@@ -19,6 +19,7 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(patch);
     cfg.service(create);
     cfg.service(delete);
+    cfg.service(restore);
 }
 
 #[derive(Deserialize, Debug)]
@@ -51,6 +52,7 @@ async fn get(app_state: web::Data<AppState<'_>>, id: web::Path<i32>) -> impl Res
         .get(id.into_inner())
         .await;
     match map_visualization {
+        Err(sqlx::Error::RowNotFound) => HttpResponse::NotFound().finish(),
         Err(e) => {
             error!("map vis: {}", e);
             HttpResponse::InternalServerError().finish()
@@ -193,6 +195,16 @@ async fn delete(
     Ok(HttpResponse::Ok().finish())
 }
 
+#[post("/map-visualization/{id}/restore")]
+async fn restore(id: web::Path<i32>, app_state: web::Data<AppState<'_>>) -> HttpResponse {
+    let result = app_state
+        .database
+        .map_visualization
+        .restore(id.into_inner())
+        .await;
+    super::restored(result, "map")
+}
+
 impl actix_web::error::ResponseError for DeleteError {
     fn status_code(&self) -> StatusCode {
         match self {
@@ -215,7 +227,7 @@ impl actix_web::error::ResponseError for DeleteError {
 #[cfg(test)]
 mod tests {
     use super::init;
-    use crate::controller::data_source_controller;
+    use crate::controller::{data_category_controller, data_source_controller, dataset_controller};
     use crate::{dao::Database, AppState};
     use actix_web::{test, web, App};
     use sqlx::{PgPool, Row};
@@ -276,17 +288,54 @@ mod tests {
         .unwrap();
     }
 
-    async fn send_delete(pool: &PgPool, map_id: i32) -> actix_web::http::StatusCode {
+    async fn call(pool: &PgPool, request: test::TestRequest) -> actix_web::http::StatusCode {
         let app_state = web::Data::new(AppState {
             connections: Mutex::new(0),
             database: Arc::new(Database::from_pool(pool.clone())),
         });
-        let app =
-            test::init_service(App::new().app_data(app_state).configure(super::init_editor)).await;
-        let request = test::TestRequest::delete()
-            .uri(&format!("/map-visualization/{map_id}"))
-            .to_request();
-        test::call_service(&app, request).await.status()
+        let app = test::init_service(
+            App::new()
+                .app_data(app_state)
+                .configure(init)
+                .configure(super::init_editor)
+                .configure(data_category_controller::init_editor)
+                .configure(dataset_controller::init_editor),
+        )
+        .await;
+        test::call_service(&app, request.to_request())
+            .await
+            .status()
+    }
+
+    async fn send_delete(pool: &PgPool, map_id: i32) -> actix_web::http::StatusCode {
+        call(
+            pool,
+            test::TestRequest::delete().uri(&format!("/map-visualization/{map_id}")),
+        )
+        .await
+    }
+
+    async fn served(pool: &PgPool, map_id: i32) -> bool {
+        let status = call(
+            pool,
+            test::TestRequest::get().uri(&format!("/map-visualization/{map_id}")),
+        )
+        .await;
+        assert!(
+            status.is_success() || status == actix_web::http::StatusCode::NOT_FOUND,
+            "unexpected status {}",
+            status
+        );
+        status.is_success()
+    }
+
+    async fn dataset_of(pool: &PgPool, map_id: i32) -> i32 {
+        sqlx::query("SELECT dataset FROM map_visualization WHERE id = $1")
+            .bind(map_id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+            .get(0)
     }
 
     async fn map_count(pool: &PgPool, map_id: i32) -> i64 {
@@ -314,7 +363,59 @@ mod tests {
         let status = send_delete(&pool, fixture.map_id).await;
 
         assert!(status.is_success(), "delete failed with status {}", status);
-        assert_eq!(map_count(&pool, fixture.map_id).await, 0);
+        assert_eq!(map_count(&pool, fixture.map_id).await, 1, "kept for undo");
+        assert!(!served(&pool, fixture.map_id).await);
+
+        let restore = test::TestRequest::post()
+            .uri(&format!("/map-visualization/{}/restore", fixture.map_id));
+        assert!(call(&pool, restore).await.is_success());
+        assert!(served(&pool, fixture.map_id).await);
+    }
+
+    #[sqlx::test]
+    async fn deleting_a_tab_turns_its_maps_into_drafts_until_restored(pool: PgPool) {
+        let fixture = insert_draft(&pool).await;
+        publish(&pool, &fixture).await;
+
+        let delete_tab =
+            test::TestRequest::delete().uri(&format!("/data-category/{}", fixture.category_id));
+        assert!(call(&pool, delete_tab).await.is_success());
+        assert_eq!(
+            collection_count(&pool, fixture.map_id).await,
+            1,
+            "kept for undo"
+        );
+        assert!(
+            send_delete(&pool, fixture.map_id).await.is_success(),
+            "a map whose only tab is deleted is a draft"
+        );
+
+        let restore_tab = test::TestRequest::post()
+            .uri(&format!("/data-category/{}/restore", fixture.category_id));
+        assert!(call(&pool, restore_tab).await.is_success());
+        let restore_map = test::TestRequest::post()
+            .uri(&format!("/map-visualization/{}/restore", fixture.map_id));
+        assert!(call(&pool, restore_map).await.is_success());
+        assert_eq!(
+            send_delete(&pool, fixture.map_id).await,
+            actix_web::http::StatusCode::CONFLICT,
+            "the restored tab publishes the map again"
+        );
+    }
+
+    #[sqlx::test]
+    async fn deleting_a_dataset_hides_its_maps_until_restored(pool: PgPool) {
+        let fixture = insert_draft(&pool).await;
+        let dataset = dataset_of(&pool, fixture.map_id).await;
+
+        let delete = test::TestRequest::delete().uri(&format!("/dataset/{dataset}"));
+        assert!(call(&pool, delete).await.is_success());
+        assert!(!served(&pool, fixture.map_id).await);
+        assert_eq!(map_count(&pool, fixture.map_id).await, 1, "kept for undo");
+
+        let restore = test::TestRequest::post().uri(&format!("/dataset/{dataset}/restore"));
+        assert!(call(&pool, restore).await.is_success());
+        assert!(served(&pool, fixture.map_id).await);
     }
 
     #[sqlx::test]

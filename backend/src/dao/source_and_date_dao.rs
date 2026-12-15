@@ -9,7 +9,9 @@ impl<'c> Table<'c, SourceAndDate> {
             "
             SELECT DISTINCT source, start_date, end_date
             FROM data
+            JOIN data_source ON data_source.id = data.source
             WHERE dataset = $1
+            AND data_source.deleted_at IS NULL
             ",
             dataset
         )
