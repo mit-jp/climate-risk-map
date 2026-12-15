@@ -170,10 +170,21 @@ export type UploadError =
     | { name: 'MissingMetadata' }
     | { name: 'InvalidMetadata'; info: string }
     | { name: 'MissingFile' }
+    | { name: 'FileTooLarge' }
     | { name: 'Internal'; info: string }
     | { name: 'InvalidDate'; info: { column: string; value: string; row: number } }
     | { name: 'EndBeforeStart'; info: { start_date: string; end_date: string; row: number } }
     | { name: 'InvalidCsv'; info: string }
+    | {
+          name: 'MixedCountyVintages'
+          info: {
+              dataset: string
+              start_date: string
+              end_date: string
+              earlier: { id: number; name: string; until: number }
+              later: { id: number; name: string; since: number }
+          }
+      }
 
 const transformCountySummary = (csv: DSVParsedArray<CountyCsvRow>): Percentiles => {
     const countySummary: Percentiles = {}

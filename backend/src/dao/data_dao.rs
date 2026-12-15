@@ -1,9 +1,9 @@
 use super::Table;
 use crate::controller::data_controller::PercentileInfo;
 use crate::model::data::{self, Creator, Data, Simple, SourceAndDate};
-use chrono::NaiveDate;
 use sqlx::postgres::PgQueryResult;
 use std::collections::HashSet;
+use time::Date;
 
 impl<'c> Table<'c, Data> {
     pub async fn by_dataset(
@@ -343,8 +343,8 @@ impl<'c> Table<'c, Data> {
         let mut ids: Vec<i64> = Vec::with_capacity(data.len());
         let mut sources: Vec<i32> = Vec::with_capacity(data.len());
         let mut datasets: Vec<i32> = Vec::with_capacity(data.len());
-        let mut start_dates: Vec<NaiveDate> = Vec::with_capacity(data.len());
-        let mut end_dates: Vec<NaiveDate> = Vec::with_capacity(data.len());
+        let mut start_dates: Vec<Date> = Vec::with_capacity(data.len());
+        let mut end_dates: Vec<Date> = Vec::with_capacity(data.len());
         let mut values: Vec<f64> = Vec::with_capacity(data.len());
         let mut geography_types: Vec<i32> = Vec::with_capacity(data.len());
 

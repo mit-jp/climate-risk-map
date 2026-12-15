@@ -16,6 +16,7 @@ import { MapType, MapVisualization, MapVisualizationId } from './MapVisualizatio
 import css from './MapWrapper.module.css'
 import Overlays from './Overlays'
 import ProbabilityDensity from './ProbabilityDensity'
+import { mismatchedCounties } from './USACounties'
 import { clickMap, selectMapTransform, selectSelections, stateId } from './appSlice'
 import { RootState } from './store'
 import TOUR_TARGET from './tour/tourTargets'
@@ -121,25 +122,34 @@ function MapWrapper({
         }
         return false
     }, [data, maps, tab])
-    const processedData = useMemo(
+    // Counties that changed between Census vintages can't be combined if the selected data has
+    // different versions of them, so they're left out.
+    const mismatched = useMemo(
         () =>
-            data
-                ? DataProcessor({
-                      data,
-                      params: maps.map((map) => ({
-                          mapId: map.id,
-                          weight: dataWeights[map.id],
-                          invertNormalized: map.invert_normalized,
-                      })),
-                      normalize: isNormalized,
-                      filter:
-                          zoomTo && region === 'USA' && !isStateLevelOnlyData
-                              ? (geoId) => stateId(geoId) === zoomTo
-                              : undefined,
-                  })
+            data && map?.region === 'USA'
+                ? mismatchedCounties(
+                      map.topoJson,
+                      maps.map(({ id }) => data.get(id) ?? [])
+                  )
                 : undefined,
-        [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData]
+        [data, map, maps]
     )
+    const processedData = useMemo(() => {
+        const isInZoom = (geoId: number) =>
+            !(zoomTo && region === 'USA' && !isStateLevelOnlyData) || stateId(geoId) === zoomTo
+        return data
+            ? DataProcessor({
+                  data,
+                  params: maps.map((map) => ({
+                      mapId: map.id,
+                      weight: dataWeights[map.id],
+                      invertNormalized: map.invert_normalized,
+                  })),
+                  normalize: isNormalized,
+                  filter: (geoId) => isInZoom(geoId) && !mismatched?.has(geoId),
+              })
+            : undefined
+    }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
     const dataSource =
         maps[0] && selections[0] ? maps[0].sources[selections[0].dataSource] : undefined
     const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
@@ -159,6 +169,9 @@ function MapWrapper({
                         selectedMapVisualizations={maps}
                         isNormalized={isNormalized}
                         showStateLevelWarning={isStateLevelOnlyData}
+                        statesWithMismatchedCounties={[
+                            ...new Set([...(mismatched ?? [])].map(stateId)),
+                        ]}
                     />
                 ) : (
                     <EmptyMapTitle />
