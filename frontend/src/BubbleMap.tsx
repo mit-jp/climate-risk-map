@@ -4,10 +4,11 @@ import { Map } from 'immutable'
 import { useDispatch } from 'react-redux'
 import { clickMap, GeoId, GeoMap } from './appSlice'
 import BubbleLegend from './BubbleLegend'
-import { adm1Regions, countries, massachusettsCities, USACounties } from './ChoroplethMap'
+import { adm1Regions, countries, massachusettsCities } from './ChoroplethMap'
 import { getDomain } from './DataProcessor'
 import EmptyMap from './EmptyMap'
 import StateMap from './StateMap'
+import { USACounties } from './USACounties'
 
 const BUBBLE_TRANSITION = { transition: 'r 0.3s ease-in-out' }
 
@@ -34,7 +35,7 @@ function BubbleMap({ map, data, legendTitle, color }: Props) {
         World: countries,
         EssexMassachusetts: massachusettsCities,
         WorldAdm1: adm1Regions,
-    }[map.region](map.topoJson)
+    }[map.region](map.topoJson, data)
     const { max } = getDomain(data)
     const valueToRadius = scaleSqrt([0, max], [0, 40])
     const regionToRadius = makeRegionToRadius(valueToRadius, data)

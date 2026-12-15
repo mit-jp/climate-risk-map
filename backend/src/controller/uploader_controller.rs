@@ -2,7 +2,7 @@ use crate::model::{
     data,
     data_source::DataSource,
     dataset::{self, Dataset},
-    geo_id::GeoId,
+    geo_id::{CountyVintageRange, GeoId},
     upload_metadata::{Source, UploadMetadata},
 };
 
@@ -16,14 +16,14 @@ use actix_web::{
 use derive_more::Display;
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
 };
 use time::Date;
 
 #[derive(Debug, Display, Serialize)]
 #[serde(tag = "name", content = "info")]
-enum Error {
+pub enum Error {
     InvalidCsv(String),
     #[display(fmt = "Missing column {column} in row {row} with data {record:#?}")]
     MissingColumn {
@@ -52,6 +52,20 @@ enum Error {
     },
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
     InvalidGeoIds(Vec<GeoId>),
+    #[display(
+        fmt = "Counties change over time, and column {dataset} has both an old county, {} ({}), and a newer one, {} ({}), for {start_date} to {end_date}.",
+        "earlier.name",
+        "earlier.id",
+        "later.name",
+        "later.id"
+    )]
+    MixedCountyVintages {
+        dataset: String,
+        start_date: Date,
+        end_date: Date,
+        earlier: CountyVintageRange,
+        later: CountyVintageRange,
+    },
     #[display(fmt = "Duplicate data in csv row {}", row)]
     DuplicateDataInCsv {
         row: usize,
@@ -266,6 +280,88 @@ struct UploadForm {
     file: Option<TempFile>,
 }
 
+/// Check that no dataset has, for one date, counties with contradictory vintages.
+///
+/// Counties change from one Census vintage to the next, so the data of one dataset and date
+/// can't have two counties with contradictory vintages, like one of Connecticut's counties
+/// (until 2021) and one of its planning regions (since 2022). A file may have both for
+/// different dates.
+///
+/// # Examples
+///
+/// ```
+/// # use climate_risk_map::controller::uploader_controller::check_county_vintages;
+/// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::CountyVintageRange}};
+/// # use std::collections::HashSet;
+/// # let county = |id, name: &str, since, until| CountyVintageRange { id, name: name.to_string(), since, until };
+/// # let row = |id, year| Parsed {
+/// #     dataset: "value".to_string(),
+/// #     start_date: from_ymd(year, 1, 1).unwrap(),
+/// #     end_date: from_ymd(year, 12, 31).unwrap(),
+/// #     id,
+/// #     value: 1.0,
+/// # };
+/// let vintages = [
+///     county(9001, "Fairfield", None, Some(2021)), // a Connecticut county until 2021
+///     county(9110, "Capitol", Some(2022), None),   // a Connecticut planning region since 2022
+///     county(2063, "Chugach", Some(2019), None),   // an Alaska county since 2019
+/// ];
+///
+/// // rejected: no vintage has both Fairfield and Capitol
+/// let data = HashSet::from([row(9001, 2022), row(9110, 2022)]);
+/// assert!(check_county_vintages(&data, &vintages).is_err());
+///
+/// // accepted: each date has the counties of one vintage
+/// let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
+///
+/// // accepted: the 2019 to 2021 vintages have both Fairfield and Chugach
+/// let data = HashSet::from([row(9001, 2020), row(2063, 2020)]);
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
+/// ```
+pub fn check_county_vintages(
+    data: &HashSet<data::Parsed>,
+    vintages: &[CountyVintageRange],
+) -> Result<(), Error> {
+    let vintages: HashMap<i64, &CountyVintageRange> = vintages.iter().map(|v| (v.id, v)).collect();
+
+    let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&CountyVintageRange>> =
+        BTreeMap::new();
+    for row in data {
+        if let Some(&county) = vintages.get(&row.id) {
+            counties_by_dataset_and_date
+                .entry((&row.dataset, row.start_date, row.end_date))
+                .or_default()
+                .push(county);
+        }
+    }
+
+    // The vintages of a dataset and date contradict if one of its counties ended before
+    // another began
+    for ((dataset, start_date, end_date), counties) in counties_by_dataset_and_date {
+        let ended_first = counties
+            .iter()
+            .filter(|county| county.until.is_some())
+            .min_by_key(|county| (county.until, county.id));
+        let began_last = counties
+            .iter()
+            .filter(|county| county.since.is_some())
+            .max_by_key(|county| (county.since, county.id));
+        if let (Some(&earlier), Some(&later)) = (ended_first, began_last) {
+            if earlier.until < later.since {
+                return Err(Error::MixedCountyVintages {
+                    dataset: dataset.to_string(),
+                    start_date,
+                    end_date,
+                    earlier: earlier.clone(),
+                    later: later.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 #[post("/upload")]
 async fn upload(
     MultipartForm(form): MultipartForm<UploadForm>,
@@ -296,7 +392,7 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
-    let geo_ids = data
+    let geo_ids: HashSet<GeoId> = data
         .iter()
         .map(|row| GeoId {
             id: row.id,
@@ -309,6 +405,14 @@ async fn upload(
     if !invalid_ids.is_empty() {
         return Err(Error::InvalidGeoIds(invalid_ids));
     }
+
+    let ids: Vec<i64> = geo_ids.iter().map(|geo_id| geo_id.id).collect();
+    let vintages = app_state
+        .database
+        .geo_id
+        .counties_with_vintages(metadata.geography_type, &ids)
+        .await?;
+    check_county_vintages(&data, &vintages)?;
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -456,6 +560,48 @@ mod tests {
         let file = File::open("src/controller/test_data/wrong_row_length.csv").unwrap();
         let result = parse_csv(&file, &metadata);
         assert_matches!(result, Err(Error::InvalidCsv(_)));
+    }
+
+    fn county(id: i64, since: Option<i16>, until: Option<i16>) -> CountyVintageRange {
+        CountyVintageRange {
+            id,
+            name: format!("county {id}"),
+            since,
+            until,
+        }
+    }
+
+    fn row(id: i64, year: i32) -> data::Parsed {
+        data::Parsed {
+            dataset: "value1".to_string(),
+            start_date: date(year, 1, 1),
+            end_date: date(year, 12, 31),
+            id,
+            value: 1.0,
+        }
+    }
+
+    /// Connecticut's counties (through 2021) and planning regions (from 2022), and Alaska's
+    /// Chugach (from 2019)
+    fn changed_counties() -> Vec<CountyVintageRange> {
+        vec![
+            county(9001, None, Some(2021)),
+            county(9110, Some(2022), None),
+            county(2063, Some(2019), None),
+        ]
+    }
+
+    #[test]
+    fn it_rejects_counties_of_different_vintages_for_the_same_date() {
+        let data = HashSet::from([row(9001, 2022), row(9110, 2022), row(25009, 2022)]);
+        assert_matches!(
+            check_county_vintages(&data, &changed_counties()),
+            Err(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
+            if dataset == "value1"
+            && start_date == date(2022, 1, 1)
+            && earlier.id == 9001
+            && later.id == 9110
+        );
     }
 
     fn date(year: i32, month: u8, day: u8) -> Date {
