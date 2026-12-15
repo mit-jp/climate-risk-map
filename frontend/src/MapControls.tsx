@@ -161,6 +161,7 @@ const NAME_COLUMNS: Record<GeographyType, { column: string; parentColumn?: strin
     [GeographyType.World]: { column: 'nation' },
     [GeographyType.USAState]: { column: 'state' },
     [GeographyType.USACity]: { column: 'city' },
+    [GeographyType.WorldAdm1]: { column: 'region', parentColumn: 'country' },
 }
 
 /** The map's data as CSV, sorted by id, with columns naming each geography and its parent. */

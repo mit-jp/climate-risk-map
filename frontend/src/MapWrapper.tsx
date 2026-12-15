@@ -214,14 +214,20 @@ function MapWrapper({
                                         ticks={legendTicks}
                                         showHighLowLabels={isNormalized}
                                         x={
-                                            { World: 0, USA: 875, EssexMassachusetts: 0 }[
-                                                map.region
-                                            ]
+                                            {
+                                                World: 0,
+                                                USA: 875,
+                                                EssexMassachusetts: 0,
+                                                WorldAdm1: 0,
+                                            }[map.region]
                                         }
                                         y={
-                                            { World: 502, USA: 500, EssexMassachusetts: 502 }[
-                                                map.region
-                                            ]
+                                            {
+                                                World: 502,
+                                                USA: 500,
+                                                EssexMassachusetts: 502,
+                                                WorldAdm1: 502,
+                                            }[map.region]
                                         }
                                         width={290}
                                         height={60}
