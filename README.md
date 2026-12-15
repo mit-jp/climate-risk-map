@@ -52,7 +52,7 @@ geo2topo -n overlay=temp-map.ndjson | # convert the geojson file to a topojson f
 
 You should play around with `toposimplify` and `topoquantize` in order to find a good balance of space efficiency and resolution. Once you have the topojson file exported, you can copy it to [`frontend/public/`](frontend/public/) and load it up in the frontend code.
 
-`usa.json` is made by [`usa counties/convert.fish`](https://github.com/mit-jp/map-data-cleaning/tree/main/usa%20counties) from the 2025 Census counties. It has both the old and the new counties of Connecticut (planning regions since 2022) and Alaska (Valdez-Cordova split in 2019): `counties` holds the unchanged ones, `oldCounties` and `newCounties` the two versions. The map draws each state's new counties if the data has any of them, or else its old ones.
+`usa.json` is made by [`usa counties/convert.fish`](https://github.com/mit-jp/map-data-cleaning/tree/main/usa%20counties) from the 2025 Census counties. It has two versions of the counties of Alaska (Valdez-Cordova split in 2019) and Connecticut (planning regions since 2022), named after a Census vintage each matches: `counties2018` and `counties2025`. `counties` holds the ones that didn't change. The map draws each state's 2025 counties if the data has any of them, or else its 2018 ones.
 
 ### Frontend
 
