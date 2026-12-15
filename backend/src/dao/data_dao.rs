@@ -193,7 +193,7 @@ impl<'c> Table<'c, Data> {
      * The percentile of a given geo-id among the geo-ids that share its parent (e.g. a county
      * among the counties in its state) for all datasets in a category
      */
-    pub async fn state_percentile(
+    pub async fn percentile_within_parent(
         &self,
         info: PercentileInfo,
     ) -> Result<Vec<data::Percentile>, sqlx::Error> {
