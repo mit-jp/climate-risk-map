@@ -13,7 +13,6 @@ import {
     MapVisualization,
     MapVisualizationId,
 } from './MapVisualization'
-import { State } from './States'
 import { RootState } from './store'
 import { TopoJson } from './TopoJson'
 import { WaterwayValue } from './WaterwayType'
@@ -52,7 +51,7 @@ export type GeoId = number
  * @param countyId the county id (or FIPS code)
  * @returns the state id
  */
-export const stateId = (countyId: number): State => Math.floor(countyId / 1000) as State
+export const stateId = (countyId: GeoId): GeoId => Math.floor(countyId / 1000)
 
 interface AppState {
     readonly region: Region

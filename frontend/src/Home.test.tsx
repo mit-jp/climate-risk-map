@@ -71,7 +71,10 @@ const server = setupServer(
     ),
     rest.get('/api/map-visualization/71/data', (_, res, ctx) => res(ctx.text('id,value\n1,1'))),
     rest.get('*.json', (_, res, ctx) => res(ctx.json(jsonFile))),
-    rest.get('/api/data/:id', (_, res, ctx) => res(ctx.text('state_id,county_id,value')))
+    rest.get('/api/data/:id', (_, res, ctx) => res(ctx.text('state_id,county_id,value'))),
+    rest.get('/api/geo-id', (_, res, ctx) =>
+        res(ctx.json([{ id: 1, name: 'Test County', parent_name: 'Test State' }]))
+    )
 )
 
 beforeAll(() => server.listen())

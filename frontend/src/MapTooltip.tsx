@@ -1,13 +1,10 @@
 import { Map } from 'immutable'
 import { RefObject, useEffect, useState } from 'react'
-import { GeoId, stateId } from './appSlice'
-import COUNTIES from './Counties'
+import { GeoId } from './appSlice'
 import css from './CountyTooltip.module.css'
 import { formatData } from './Formatter'
-import { GeographyType, MapVisualization } from './MapVisualization'
-import MASSACHUSETTS_CITIES from './MassachusettsCities'
-import NATIONS from './Nations'
-import STATES from './States'
+import { displayName, useGeoNames } from './GeoNames'
+import { MapVisualization } from './MapVisualization'
 
 type TooltipHover = { x: number; y: number; id: number }
 type Props = {
@@ -17,18 +14,9 @@ type Props = {
     isNormalized: boolean
 }
 
-const countyName = (id: number): string | undefined => {
-    const county = COUNTIES.get(id)
-    const state = STATES.get(stateId(id))
-    return county && state ? `${county}, ${state}` : undefined
-}
-
-const nationName = (id: number): string | undefined => NATIONS.get(id) ?? undefined
-const stateName = (id: number): string | undefined => STATES.get(id) ?? undefined
-const cityName = (id: number): string | undefined => MASSACHUSETTS_CITIES.get(id) ?? undefined
-
 function MapTooltip({ data, mapRef, selectedMap, isNormalized }: Props) {
     const [hover, setHover] = useState<TooltipHover>()
+    const names = useGeoNames(selectedMap?.geography_type)
 
     useEffect(() => {
         const element = mapRef.current
@@ -70,14 +58,7 @@ function MapTooltip({ data, mapRef, selectedMap, isNormalized }: Props) {
 
     let text = ''
     if (hover?.id) {
-        const nameFunction = {
-            [GeographyType.USACounty]: countyName,
-            [GeographyType.World]: nationName,
-            [GeographyType.USAState]: stateName,
-            [GeographyType.USACity]: cityName,
-        }[selectedMap.geography_type]
-
-        const name = nameFunction ? nameFunction(hover.id) ?? '---' : '---'
+        const name = displayName(selectedMap.geography_type, names?.get(hover.id)) ?? '---'
 
         const value = data?.get(hover.id)
         text = `${name}: ${formatData(value, {

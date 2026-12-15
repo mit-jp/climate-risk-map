@@ -190,15 +190,25 @@ impl<'c> Table<'c, Data> {
     }
 
     /**
-     * The state-level percentile for a given geo-id for all datasets in a category
+     * The percentile of a given geo-id among the geo-ids that share its parent (e.g. a county
+     * among the counties in its state) for all datasets in a category
      */
-    pub async fn state_percentile(
+    pub async fn percentile_within_parent(
         &self,
         info: PercentileInfo,
     ) -> Result<Vec<data::Percentile>, sqlx::Error> {
         sqlx::query_as!(
             data::Percentile,
             r#"
+        WITH siblings AS (
+            SELECT sibling.id
+            FROM geo_id AS self
+            JOIN geo_id AS sibling
+                ON sibling.geography_type = self.geography_type
+                AND sibling.parent_geography_type = self.parent_geography_type
+                AND sibling.parent_id = self.parent_id
+            WHERE self.geography_type = $3 AND self.id = $1
+        )
         SELECT
             entry.dataset,
             entry.dataset_name,
@@ -212,10 +222,10 @@ impl<'c> Table<'c, Data> {
                 SELECT
                     value
                 FROM
-                    (SELECT * FROM data
-                    WHERE FLOOR(id / 1000) = FLOOR($1 / 1000)) AS state_data
+                    data
                 WHERE
-                    id =($1)
+                    geography_type = $3
+                    AND id = $1
                     AND dataset = entry.dataset
                     AND source = entry.source
                     AND start_date = entry.start_date
@@ -225,10 +235,10 @@ impl<'c> Table<'c, Data> {
                 SELECT
                     value
                 FROM
-                    (SELECT * FROM data
-                    WHERE FLOOR(id / 1000) = FLOOR($1 / 1000)) AS state_data
+                    data
                 WHERE
-                    id = $1
+                    geography_type = $3
+                    AND id = $1
                     AND dataset = entry.dataset
                     AND source = entry.source
                     AND start_date = entry.start_date
@@ -242,8 +252,9 @@ impl<'c> Table<'c, Data> {
                   percent_rank() OVER (ORDER BY CASE WHEN entry.invert_normalized THEN -value ELSE value END) AS percent_rank
                 FROM 
                     (SELECT * FROM data
-                        WHERE 
-                            FLOOR(id / 1000) = FLOOR($1 / 1000)
+                        WHERE
+                            geography_type = $3
+                            AND id = ANY(ARRAY(SELECT id FROM siblings))
                             AND dataset = entry.dataset
                             AND source = entry.source
                             AND start_date = entry.start_date
@@ -269,7 +280,8 @@ impl<'c> Table<'c, Data> {
         END
         FROM
             (SELECT * FROM data
-            WHERE FLOOR(id / 1000) = FLOOR($1 / 1000::int8)) AS state_data,
+            WHERE geography_type = $3
+                AND id = ANY(ARRAY(SELECT id FROM siblings))) AS state_data,
             (
                 SELECT
                     map_visualization.dataset,
