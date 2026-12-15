@@ -2,6 +2,7 @@ import { skipToken } from '@reduxjs/toolkit/dist/query'
 import { useMemo, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import Color from './Color'
+import { MapSelection } from './DataSelector'
 import DataDescription from './DataDescription'
 import DataProcessor, { getDomain } from './DataProcessor'
 import DataSourceDescription from './DataSourceDescription'
@@ -54,6 +55,25 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+
+/** The "About this data" and "About this dataset" dropdowns for one map */
+function MapDescription({
+    map,
+    selection,
+}: {
+    map: MapVisualization
+    selection: MapSelection | undefined
+}) {
+    const dataSource = selection ? map.sources[selection.dataSource] : undefined
+    return (
+        <>
+            <DataDescription name={map.displayName} description={map.description} />
+            {/* an empty cell keeps the next map's dropdowns in their grid columns */}
+            {dataSource ? <DataSourceDescription dataSource={dataSource} /> : <div />}
+        </>
+    )
+}
+
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -138,8 +158,6 @@ function MapWrapper({
                 : undefined,
         [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData]
     )
-    const dataSource =
-        maps[0] && selections[0] ? maps[0].sources[selections[0].dataSource] : undefined
     const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
 
@@ -252,13 +270,15 @@ function MapWrapper({
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}
                 <div className={css.dataDescriptions} id="data-desc">
-                    {maps[0] && (
-                        <DataDescription
-                            name={maps[0].displayName}
-                            description={maps[0].description}
+                    {maps.map((map) => (
+                        <MapDescription
+                            key={map.id}
+                            map={map}
+                            selection={selections.find(
+                                (selection) => selection.mapVisualization === map.id
+                            )}
                         />
-                    )}
-                    {dataSource && <DataSourceDescription dataSource={dataSource} />}
+                    ))}
                 </div>
             </div>
             <MapTooltip

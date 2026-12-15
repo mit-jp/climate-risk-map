@@ -8,6 +8,7 @@ function DataDescription({ name, description }: { name: string; description: str
             <Accordion
                 sx={{
                     width: 'fit-content',
+                    maxWidth: '100%',
                 }}
             >
                 <AccordionSummary
