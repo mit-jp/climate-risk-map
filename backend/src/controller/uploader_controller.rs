@@ -7,17 +7,19 @@ use crate::model::{
 };
 
 use super::AppState;
+use crate::date;
+use actix_multipart::form::{tempfile::TempFile, text::Text, MultipartForm, MultipartFormConfig};
 use actix_web::{
     http::{StatusCode, Uri},
-    post, web, HttpResponse,
+    post, web, HttpResponse, ResponseError,
 };
-use chrono::{Months, NaiveDate};
 use derive_more::Display;
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
 };
+use time::Date;
 
 #[derive(Debug, Display, Serialize)]
 #[serde(tag = "name", content = "info")]
@@ -44,8 +46,8 @@ enum Error {
     },
     #[display(fmt = "End date {end_date} is before start date {start_date} in row {row}")]
     EndBeforeStart {
-        start_date: NaiveDate,
-        end_date: NaiveDate,
+        start_date: Date,
+        end_date: Date,
         row: usize,
     },
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
@@ -65,6 +67,7 @@ enum Error {
     MissingMetadata,
     InvalidMetadata(String),
     MissingFile,
+    FileTooLarge,
     Internal(String),
 }
 
@@ -102,6 +105,15 @@ impl actix_web::error::ResponseError for Error {
 }
 
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
+    // Uploads over the default limit of 50 MiB are rejected. Report that the
+    // way this controller reports its other errors, so the uploader can show it.
+    cfg.app_data(MultipartFormConfig::default().error_handler(|error, _| {
+        if error.status_code() == StatusCode::PAYLOAD_TOO_LARGE {
+            Error::FileTooLarge.into()
+        } else {
+            error.into()
+        }
+    }));
     cfg.service(upload);
 }
 
@@ -119,25 +131,31 @@ fn all_digits(s: &str, len: usize) -> bool {
 /// year or month means its first day as a start date and its last day as an
 /// end date. Timestamps are rejected: the data table stores dates, so we'd
 /// silently lose time resolution when saving a timestamp to the database.
-fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
-    let value = value.trim();
-    if all_digits(value, 4) {
-        let year = value.parse().ok()?;
-        return match bound {
-            Bound::Start => NaiveDate::from_ymd_opt(year, 1, 1),
-            Bound::End => NaiveDate::from_ymd_opt(year, 12, 31),
-        };
-    }
-    if let Some((year, month)) = value.split_once('-') {
-        if all_digits(year, 4) && all_digits(month, 2) {
-            let first_day = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)?;
-            return match bound {
-                Bound::Start => Some(first_day),
-                Bound::End => first_day.checked_add_months(Months::new(1))?.pred_opt(),
-            };
+fn parse_date(value: &str, bound: Bound) -> Option<Date> {
+    let parts: Vec<&str> = value.trim().split('-').collect();
+    let year = parts
+        .first()
+        .filter(|year| all_digits(year, 4))?
+        .parse()
+        .ok()?;
+    match parts[1..] {
+        [] => match bound {
+            Bound::Start => date::from_ymd(year, 1, 1),
+            Bound::End => date::from_ymd(year, 12, 31),
+        },
+        [month] if all_digits(month, 2) => match bound {
+            Bound::Start => date::from_ymd(year, month.parse().ok()?, 1),
+            Bound::End => date::last_of_month(year, month.parse().ok()?),
+        },
+        [month, day]
+            if [month, day]
+                .iter()
+                .all(|s| all_digits(s, 1) || all_digits(s, 2)) =>
+        {
+            date::from_ymd(year, month.parse().ok()?, day.parse().ok()?)
         }
+        _ => None,
     }
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
 }
 
 fn parse_date_column(
@@ -145,7 +163,7 @@ fn parse_date_column(
     column: &str,
     bound: Bound,
     row: usize,
-) -> Result<NaiveDate, Error> {
+) -> Result<Date, Error> {
     let value = record.get(column).ok_or_else(|| Error::MissingColumn {
         record: record.clone(),
         column: column.to_string(),
@@ -240,26 +258,26 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
     Ok(new_data)
 }
 
+/// Both fields are optional so a request without one gets this controller's
+/// own error, not the extractor's.
+#[derive(MultipartForm)]
+struct UploadForm {
+    metadata: Option<Text<String>>,
+    file: Option<TempFile>,
+}
+
 #[post("/upload")]
 async fn upload(
-    mut parts: awmp::Parts,
+    MultipartForm(form): MultipartForm<UploadForm>,
     app_state: web::Data<AppState<'_>>,
 ) -> Result<String, Error> {
-    let metadata: UploadMetadata = parts
-        .texts
-        .as_hash_map()
-        .get("metadata")
+    let metadata: UploadMetadata = form
+        .metadata
         .ok_or(Error::MissingMetadata)
-        .map(|s| serde_json::from_str(s))?
+        .map(|text| serde_json::from_str(&text))?
         .map_err(|e| Error::InvalidMetadata(e.to_string()))?;
 
-    let file = parts
-        .files
-        .take("file")
-        .pop()
-        .ok_or(Error::MissingFile)?
-        .into_inner()
-        .reopen()?;
+    let file = form.file.ok_or(Error::MissingFile)?.file.reopen()?;
 
     let data = parse_csv(&file, &metadata)?;
     let datasets: Vec<dataset::Creator> = metadata
@@ -440,8 +458,8 @@ mod tests {
         assert_matches!(result, Err(Error::InvalidCsv(_)));
     }
 
-    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    fn date(year: i32, month: u8, day: u8) -> Date {
+        date::from_ymd(year, month, day).unwrap()
     }
 
     #[test]
@@ -562,43 +580,43 @@ mod tests {
         let expected = HashSet::from([
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 1,
                 value: 11.0,
             },
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 3,
                 value: 13.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 1,
                 value: 21.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 3,
                 value: 23.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2022, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2022, 12, 31).unwrap(),
+                start_date: date::from_ymd(2022, 1, 1).unwrap(),
+                end_date: date::from_ymd(2022, 12, 31).unwrap(),
                 id: 5,
                 value: 25.0,
             },
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2022, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2022, 12, 31).unwrap(),
+                start_date: date::from_ymd(2022, 1, 1).unwrap(),
+                end_date: date::from_ymd(2022, 12, 31).unwrap(),
                 id: 7,
                 value: 17.7,
             },

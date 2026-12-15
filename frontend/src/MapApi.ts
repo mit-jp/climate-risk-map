@@ -172,6 +172,7 @@ export type UploadError =
     | { name: 'MissingMetadata' }
     | { name: 'InvalidMetadata'; info: string }
     | { name: 'MissingFile' }
+    | { name: 'FileTooLarge' }
     | { name: 'Internal'; info: string }
     | { name: 'InvalidDate'; info: { column: string; value: string; row: number } }
     | { name: 'EndBeforeStart'; info: { start_date: string; end_date: string; row: number } }
