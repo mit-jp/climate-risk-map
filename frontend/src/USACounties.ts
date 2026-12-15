@@ -13,8 +13,20 @@ const vintageRange = ({ properties }: Feature): VintageRange => [
     properties?.until ?? Infinity,
 ]
 
-const allCounties = (map: TopoJson) =>
-    feature(map, map.objects.counties as GeometryCollection<GeoJsonProperties>).features
+const convertedCounties = new WeakMap<TopoJson, Feature[]>()
+
+/** Convert the map's counties once, and reuse them for as long as the map is loaded */
+const allCounties = (map: TopoJson) => {
+    let counties = convertedCounties.get(map)
+    if (!counties) {
+        counties = feature(
+            map,
+            map.objects.counties as GeometryCollection<GeoJsonProperties>
+        ).features
+        convertedCounties.set(map, counties)
+    }
+    return counties
+}
 
 /** The vintages that the data can be from: those that have every county in it */
 const vintageRangeOfData = (counties: Feature[], data: Ids): VintageRange =>
