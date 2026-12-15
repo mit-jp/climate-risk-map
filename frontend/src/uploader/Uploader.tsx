@@ -206,7 +206,6 @@ function Error({
                     </>
                 )
             case 'CountyVintagesDifferFromStored': {
-                /** The Census vintages a county is in, like "a county until 2021" */
                 const countyYears = ({ since, until }: CountyVintageRange) => {
                     if (since !== null && until !== null)
                         return `a county from ${since} to ${until}`
