@@ -11,6 +11,7 @@ use actix_web::{
     http::{StatusCode, Uri},
     post, web, HttpResponse,
 };
+use chrono::{Months, NaiveDate};
 use derive_more::Display;
 use serde::Serialize;
 use std::{
@@ -33,9 +34,18 @@ enum Error {
         geo_id: String,
         row: usize,
     },
-    #[display(fmt = "Invalid year {year} in row {row}")]
-    InvalidYear {
-        year: String,
+    #[display(
+        fmt = "Invalid date {value} in column {column}, row {row}. Use a year (2021), a month (2021-03), or a date (2021-03-15)."
+    )]
+    InvalidDate {
+        column: String,
+        value: String,
+        row: usize,
+    },
+    #[display(fmt = "End date {end_date} is before start date {start_date} in row {row}")]
+    EndBeforeStart {
+        start_date: NaiveDate,
+        end_date: NaiveDate,
         row: usize,
     },
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
@@ -95,6 +105,59 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(upload);
 }
 
+#[derive(Clone, Copy)]
+enum Bound {
+    Start,
+    End,
+}
+
+fn all_digits(s: &str, len: usize) -> bool {
+    s.len() == len && s.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Parses a year ("2021"), a month ("2021-03") or a date ("2021-03-15"). A
+/// year or month means its first day as a start date and its last day as an
+/// end date. Timestamps are rejected: the data table stores dates, so we'd
+/// silently lose time resolution when saving a timestamp to the database.
+fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
+    let value = value.trim();
+    if all_digits(value, 4) {
+        let year = value.parse().ok()?;
+        return match bound {
+            Bound::Start => NaiveDate::from_ymd_opt(year, 1, 1),
+            Bound::End => NaiveDate::from_ymd_opt(year, 12, 31),
+        };
+    }
+    if let Some((year, month)) = value.split_once('-') {
+        if all_digits(year, 4) && all_digits(month, 2) {
+            let first_day = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)?;
+            return match bound {
+                Bound::Start => Some(first_day),
+                Bound::End => first_day.checked_add_months(Months::new(1))?.pred_opt(),
+            };
+        }
+    }
+    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
+}
+
+fn parse_date_column(
+    record: &HashMap<String, String>,
+    column: &str,
+    bound: Bound,
+    row: usize,
+) -> Result<NaiveDate, Error> {
+    let value = record.get(column).ok_or_else(|| Error::MissingColumn {
+        record: record.clone(),
+        column: column.to_string(),
+        row,
+    })?;
+    parse_date(value, bound).ok_or_else(|| Error::InvalidDate {
+        column: column.to_string(),
+        value: value.to_string(),
+        row,
+    })
+}
+
 fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Parsed>, Error> {
     let mut new_data: HashSet<data::Parsed> = HashSet::new();
     let mut reader = csv::Reader::from_reader(file);
@@ -115,33 +178,22 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             row: i,
         })?;
 
-        let year_str = match record.get(&metadata.date_column) {
-            None => {
-                return Err(Error::MissingColumn {
-                    record,
-                    column: metadata.date_column.clone(),
-                    row: i,
-                })
-            }
-            Some(year_str) => year_str,
-        };
-
-        let year: i32 = year_str
-            .parse::<i32>()
-            .map_err(|_| Error::GeoIdNotNumeric {
-                geo_id: year_str.to_string(),
+        // Without an end date column, the start value's precision sets the
+        // period a row covers: a year, a month, or a single day.
+        let end_date_column = metadata
+            .end_date_column
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .unwrap_or(&metadata.start_date_column);
+        let start_date = parse_date_column(&record, &metadata.start_date_column, Bound::Start, i)?;
+        let end_date = parse_date_column(&record, end_date_column, Bound::End, i)?;
+        if end_date < start_date {
+            return Err(Error::EndBeforeStart {
+                start_date,
+                end_date,
                 row: i,
-            })?;
-        let start_date: chrono::NaiveDate = chrono::NaiveDate::from_ymd_opt(year, 1, 1)
-            .ok_or_else(|| Error::InvalidYear {
-                year: year_str.to_string(),
-                row: i,
-            })?;
-        let end_date: chrono::NaiveDate = chrono::NaiveDate::from_ymd_opt(year, 12, 31)
-            .ok_or_else(|| Error::InvalidYear {
-                year: year_str.to_string(),
-                row: i,
-            })?;
+            });
+        }
 
         for dataset in &metadata.datasets {
             let value = match record.get(&dataset.column) {
@@ -297,7 +349,6 @@ mod tests {
     use super::*;
     use crate::model::data_source;
     use assert_matches::assert_matches;
-    use chrono::NaiveDate;
 
     fn metadata() -> UploadMetadata {
         UploadMetadata {
@@ -321,7 +372,8 @@ mod tests {
                 },
             ],
             id_column: "id".to_string(),
-            date_column: "date".to_string(),
+            start_date_column: "date".to_string(),
+            end_date_column: None,
             geography_type: 1,
         }
     }
@@ -386,6 +438,120 @@ mod tests {
         let file = File::open("src/controller/test_data/wrong_row_length.csv").unwrap();
         let result = parse_csv(&file, &metadata);
         assert_matches!(result, Err(Error::InvalidCsv(_)));
+    }
+
+    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn it_parses_a_year_as_its_first_or_last_day() {
+        assert_eq!(parse_date("2020", Bound::Start), Some(date(2020, 1, 1)));
+        assert_eq!(parse_date(" 2020 ", Bound::End), Some(date(2020, 12, 31)));
+    }
+
+    #[test]
+    fn it_parses_a_month_as_its_first_or_last_day() {
+        assert_eq!(parse_date("2021-03", Bound::Start), Some(date(2021, 3, 1)));
+        assert_eq!(parse_date("2021-03", Bound::End), Some(date(2021, 3, 31)));
+        assert_eq!(parse_date("2024-02", Bound::End), Some(date(2024, 2, 29)));
+        assert_eq!(parse_date("2021-12", Bound::End), Some(date(2021, 12, 31)));
+    }
+
+    #[test]
+    fn it_parses_a_date_as_that_day() {
+        assert_eq!(
+            parse_date("2021-03-15", Bound::Start),
+            Some(date(2021, 3, 15))
+        );
+        assert_eq!(
+            parse_date("2021-03-15", Bound::End),
+            Some(date(2021, 3, 15))
+        );
+    }
+
+    #[test]
+    fn it_rejects_timestamps() {
+        for value in [
+            "2021-03-15T12:30:00",
+            "2021-03-15 12:30:00",
+            "2021-03-15T12:30:00.5Z",
+            "2021-03-15T23:00:00-05:00",
+            "2021-03-15T00:00:00Z",
+        ] {
+            assert_eq!(parse_date(value, Bound::Start), None, "{value}");
+            assert_eq!(parse_date(value, Bound::End), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn it_rejects_invalid_dates() {
+        for value in [
+            "",
+            "twenty",
+            "21",
+            "2020.5",
+            "20210315",
+            "2021-2023",
+            "2021-13-01",
+            "2021-13",
+            "2021-3",
+            "2021-02-30",
+            "03/15/2021",
+        ] {
+            assert_eq!(parse_date(value, Bound::Start), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn it_reports_invalid_date() {
+        let metadata = metadata();
+        let file = File::open("src/controller/test_data/invalid_date.csv").unwrap();
+        let result = parse_csv(&file, &metadata);
+        assert_matches!(
+            result,
+            Err(Error::InvalidDate { column, value, row })
+            if column == "date" && value == "twenty" && row == 1
+        );
+    }
+
+    fn date_range_metadata() -> UploadMetadata {
+        UploadMetadata {
+            start_date_column: "start_date".to_string(),
+            end_date_column: Some("end_date".to_string()),
+            ..metadata()
+        }
+    }
+
+    #[test]
+    fn it_reports_end_before_start() {
+        let file = File::open("src/controller/test_data/end_before_start.csv").unwrap();
+        let result = parse_csv(&file, &date_range_metadata());
+        assert_matches!(
+            result,
+            Err(Error::EndBeforeStart { start_date, end_date, row })
+            if start_date == date(2023, 1, 1) && end_date == date(2021, 12, 31) && row == 1
+        );
+    }
+
+    #[test]
+    fn it_parses_start_and_end_date_columns() {
+        let file = File::open("src/controller/test_data/date_range.csv").unwrap();
+        let received = parse_csv(&file, &date_range_metadata()).unwrap();
+        let parsed = |dataset: &str, id, value, start_date, end_date| data::Parsed {
+            dataset: dataset.to_string(),
+            start_date,
+            end_date,
+            id,
+            value,
+        };
+        let expected = HashSet::from([
+            parsed("value1", 1, 11.0, date(2021, 1, 1), date(2023, 12, 31)),
+            parsed("value2", 1, 21.0, date(2021, 1, 1), date(2023, 12, 31)),
+            parsed("value1", 3, 13.0, date(2020, 6, 1), date(2020, 8, 31)),
+            parsed("value2", 3, 23.0, date(2020, 6, 1), date(2020, 8, 31)),
+        ]);
+        assert_eq!(expected, received);
     }
 
     #[test]
