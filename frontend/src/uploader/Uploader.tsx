@@ -3,6 +3,7 @@ import Papa from 'papaparse'
 import React, { FormEvent, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
+    CountyVintageRange,
     GeographyType,
     UploadError,
     useGetDataSourcesQuery,
@@ -40,14 +41,6 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
 }
 
 const pretty = (any: object): string => JSON.stringify(any, null, 2)
-
-/** The Census vintages a county is in, like "a county until 2021" */
-const countyYears = ({ since, until }: { since: number | null; until: number | null }) => {
-    if (since !== null && until !== null) return `a county from ${since} to ${until}`
-    if (until !== null) return `a county until ${until}`
-    if (since !== null) return `a county since ${since}`
-    return 'a county'
-}
 
 function Error({
     e,
@@ -203,7 +196,15 @@ function Error({
                         </ul>
                     </>
                 )
-            case 'CountyVintagesDifferFromStored':
+            case 'CountyVintagesDifferFromStored': {
+                /** The Census vintages a county is in, like "a county until 2021" */
+                const countyYears = ({ since, until }: CountyVintageRange) => {
+                    if (since !== null && until !== null)
+                        return `a county from ${since} to ${until}`
+                    if (until !== null) return `a county until ${until}`
+                    if (since !== null) return `a county since ${since}`
+                    return 'a county'
+                }
                 return (
                     <>
                         <p>
@@ -223,6 +224,7 @@ function Error({
                         </ul>
                     </>
                 )
+            }
             default: {
                 const exhaustiveCheck: never = e
                 return exhaustiveCheck

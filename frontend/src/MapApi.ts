@@ -106,7 +106,12 @@ export type GeographyType = {
     name: string
 }
 
-type CountyVintageRange = { id: number; name: string; since: number | null; until: number | null }
+export type CountyVintageRange = {
+    id: number
+    name: string
+    since: number | null
+    until: number | null
+}
 
 export type UploadError =
     | {
