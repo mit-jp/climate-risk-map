@@ -280,7 +280,7 @@ struct UploadForm {
     file: Option<TempFile>,
 }
 
-/// Checks that no dataset has, for one date, counties with contradictory vintages.
+/// Check that no dataset has, for one date, counties with contradictory vintages.
 ///
 /// Counties change from one Census vintage to the next, so the data of one dataset and date
 /// can't have two counties with contradictory vintages, like one of Connecticut's counties
