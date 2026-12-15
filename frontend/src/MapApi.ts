@@ -361,6 +361,14 @@ export const mapApi = createApi({
             query: () => 'subcategory',
             providesTags: ['Subcategory'],
         }),
+        createSubcategory: builder.mutation<Subcategory, Pick<Subcategory, 'name'>>({
+            query: (subcategory) => ({
+                url: 'editor/subcategory',
+                method: 'POST',
+                body: subcategory,
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
         publishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>({
             query: (id) => ({
                 url: `editor/map-visualization-collection`,
@@ -479,6 +487,7 @@ export const {
     useGetPercentilesQuery,
     useGetPercentilesWithinParentQuery,
     useGetSubcategoriesQuery,
+    useCreateSubcategoryMutation,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
     useUpdateTabMutation,

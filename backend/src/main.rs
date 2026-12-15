@@ -110,6 +110,7 @@ async fn serve() -> std::io::Result<()> {
             .configure(controller::data_category_controller::init_editor)
             .configure(controller::dataset_controller::init_editor)
             .configure(controller::data_source_controller::init_editor)
+            .configure(controller::subcategory_controller::init_editor)
             .configure(controller::uploader_controller::init_editor)
             .configure(controller::data_controller::init_editor)
             .wrap(Logger::default())
