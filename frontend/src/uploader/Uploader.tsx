@@ -40,6 +40,14 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
 
 const pretty = (any: object): string => JSON.stringify(any, null, 2)
 
+/** The Census vintages a county is in, like "a county until 2021" */
+const countyYears = ({ since, until }: { since: number | null; until: number | null }) => {
+    if (since !== null && until !== null) return `a county from ${since} to ${until}`
+    if (until !== null) return `a county until ${until}`
+    if (since !== null) return `a county since ${since}`
+    return 'a county'
+}
+
 function Error({
     e,
     geographyTypes,
@@ -183,6 +191,26 @@ function Error({
                             <li>
                                 {e.info.later.name} ({e.info.later.id}), which has been a county
                                 since {e.info.later.since}
+                            </li>
+                        </ul>
+                    </>
+                )
+            case 'CountyVintagesDifferFromStored':
+                return (
+                    <>
+                        <p>
+                            Counties change over time, and no Census vintage has both of these
+                            counties, so they can&apos;t share {e.info.start_date} to{' '}
+                            {e.info.end_date} in {e.info.dataset}:
+                        </p>
+                        <ul>
+                            <li>
+                                {e.info.stored.name} ({e.info.stored.id}),{' '}
+                                {countyYears(e.info.stored)}, which {e.info.dataset} already has
+                            </li>
+                            <li>
+                                {e.info.uploaded.name} ({e.info.uploaded.id}),{' '}
+                                {countyYears(e.info.uploaded)}, which this file adds
                             </li>
                         </ul>
                     </>
