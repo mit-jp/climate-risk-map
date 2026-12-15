@@ -11,8 +11,8 @@ import {
 } from '@mui/material'
 import { useDispatch } from 'react-redux'
 import { useGetDatasetsQuery, useGetGeographyTypesQuery } from '../MapApi'
+import { geographyName } from '../MapVisualization'
 import ColumnEditor from './ColumnEditor'
-import geographyName from './geographyName'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange, setExistingDataset } from './uploaderSlice'
 

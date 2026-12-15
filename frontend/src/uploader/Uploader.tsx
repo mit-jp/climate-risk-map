@@ -10,8 +10,8 @@ import {
     useGetGeographyTypesQuery,
     useUploadMutation,
 } from '../MapApi'
+import { geographyName } from '../MapVisualization'
 import CsvPreview from './CsvPreview'
-import geographyName from './geographyName'
 import MetadataForm from './MetadataForm'
 import UploadData, { FormData, uploadDataFromForm } from './UploadData'
 import css from './Uploader.module.css'
