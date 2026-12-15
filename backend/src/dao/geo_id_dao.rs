@@ -75,7 +75,7 @@ impl<'c> Table<'c, GeoId> {
         &self,
         geography_type: i32,
         ids: &[i64],
-    ) -> Result<Vec<geo_id::Vintages>, sqlx::Error> {
+    ) -> Result<Vec<geo_id::CountyVintageRange>, sqlx::Error> {
         sqlx::query_as(
             "
             SELECT id, name, since, until

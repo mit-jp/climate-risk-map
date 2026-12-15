@@ -2,7 +2,7 @@ use crate::model::{
     data,
     data_source::DataSource,
     dataset::{self, Dataset},
-    geo_id::{GeoId, Vintages},
+    geo_id::{CountyVintageRange, GeoId},
     upload_metadata::{Source, UploadMetadata},
 };
 
@@ -63,8 +63,8 @@ pub enum Error {
         dataset: String,
         start_date: Date,
         end_date: Date,
-        earlier: Vintages,
-        later: Vintages,
+        earlier: CountyVintageRange,
+        later: CountyVintageRange,
     },
     #[display(fmt = "Duplicate data in csv row {}", row)]
     DuplicateDataInCsv {
@@ -291,9 +291,9 @@ struct UploadForm {
 ///
 /// ```
 /// # use climate_risk_map::controller::uploader_controller::check_county_vintages;
-/// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::Vintages}};
+/// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::CountyVintageRange}};
 /// # use std::collections::HashSet;
-/// # let county = |id, name: &str, since, until| Vintages { id, name: name.to_string(), since, until };
+/// # let county = |id, name: &str, since, until| CountyVintageRange { id, name: name.to_string(), since, until };
 /// # let row = |id, year| Parsed {
 /// #     dataset: "value".to_string(),
 /// #     start_date: from_ymd(year, 1, 1).unwrap(),
@@ -321,11 +321,11 @@ struct UploadForm {
 /// ```
 pub fn check_county_vintages(
     data: &HashSet<data::Parsed>,
-    vintages: &[Vintages],
+    vintages: &[CountyVintageRange],
 ) -> Result<(), Error> {
-    let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
+    let vintages: HashMap<i64, &CountyVintageRange> = vintages.iter().map(|v| (v.id, v)).collect();
 
-    let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&Vintages>> =
+    let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&CountyVintageRange>> =
         BTreeMap::new();
     for row in data {
         if let Some(&county) = vintages.get(&row.id) {
@@ -562,8 +562,8 @@ mod tests {
         assert_matches!(result, Err(Error::InvalidCsv(_)));
     }
 
-    fn county(id: i64, since: Option<i16>, until: Option<i16>) -> Vintages {
-        Vintages {
+    fn county(id: i64, since: Option<i16>, until: Option<i16>) -> CountyVintageRange {
+        CountyVintageRange {
             id,
             name: format!("county {id}"),
             since,
@@ -583,7 +583,7 @@ mod tests {
 
     /// Connecticut's counties (through 2021) and planning regions (from 2022), and Alaska's
     /// Chugach (from 2019)
-    fn changed_counties() -> Vec<Vintages> {
+    fn changed_counties() -> Vec<CountyVintageRange> {
         vec![
             county(9001, None, Some(2021)),
             county(9110, Some(2022), None),
