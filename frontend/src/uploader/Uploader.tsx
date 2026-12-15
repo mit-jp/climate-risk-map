@@ -24,6 +24,8 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
     const validColumns = csv.meta?.fields ?? []
     return (
         validColumns.includes(metadata.idColumn) &&
+        validColumns.includes(metadata.startDateColumn) &&
+        (metadata.endDateColumn === '' || validColumns.includes(metadata.endDateColumn)) &&
         metadata.datasets.length > 0 &&
         (typeof metadata.source === 'number' ||
             (metadata.source.description.length > 0 &&
@@ -116,11 +118,19 @@ function Error({
                 return <p>Missing file</p>
             case 'Internal':
                 return <p>Something went wrong on the server. Contact an admin.</p>
-            case 'InvalidYear':
+            case 'InvalidDate':
                 return (
                     <p>
-                        Invalid year &quot;{e.info.year}&quot; on row {e.info.row}. Use a year
-                        (2021) or a range of years (2021-2023).
+                        Invalid date &quot;{e.info.value}&quot; in column {e.info.column} on row{' '}
+                        {e.info.row}. Use a year (2021), a date (2021-03-15), or an ISO 8601
+                        timestamp (2021-03-15T12:00:00Z).
+                    </p>
+                )
+            case 'EndBeforeStart':
+                return (
+                    <p>
+                        End date {e.info.end_date} is before start date {e.info.start_date} on row{' '}
+                        {e.info.row}
                     </p>
                 )
             default: {
@@ -198,7 +208,7 @@ function Uploader() {
                         <CsvPreview
                             csv={csv}
                             idColumn={metadata.idColumn}
-                            dateColumn={metadata.dateColumn}
+                            dateColumns={[metadata.startDateColumn, metadata.endDateColumn]}
                             dataColumns={dataColumns}
                         />
                     </>
@@ -208,7 +218,8 @@ function Uploader() {
                         freeColumns={metadata.freeColumns}
                         geographyType={metadata.geographyType}
                         idColumn={metadata.idColumn}
-                        dateColumn={metadata.dateColumn}
+                        startDateColumn={metadata.startDateColumn}
+                        endDateColumn={metadata.endDateColumn}
                         source={metadata.source}
                         datasets={metadata.datasets}
                         geographyTypes={geographyTypes}

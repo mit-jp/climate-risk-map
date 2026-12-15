@@ -18,7 +18,8 @@ export default interface UploadData {
     readonly file: File
     readonly id_column: string
     readonly geography_type: number
-    readonly date_column: string
+    readonly start_date_column: string
+    readonly end_date_column: string | null
     readonly source: { ExistingId: number } | { New: NewSource }
     readonly datasets: NewDataset[]
 }
@@ -26,7 +27,8 @@ export default interface UploadData {
 export interface FormData {
     geographyType: number
     idColumn: string
-    dateColumn: string
+    startDateColumn: string
+    endDateColumn: string
     source: NewSource | DataSource
     datasets: Dataset[]
     columns: string[]
@@ -34,12 +36,13 @@ export interface FormData {
 }
 
 export const uploadDataFromForm = (formData: FormData, file: File): UploadData => {
-    const { idColumn, dateColumn, geographyType, source, datasets } = formData
+    const { idColumn, startDateColumn, endDateColumn, geographyType, source, datasets } = formData
 
     return {
         file,
         id_column: idColumn,
-        date_column: dateColumn,
+        start_date_column: startDateColumn,
+        end_date_column: endDateColumn || null,
         geography_type: geographyType,
         source: 'id' in source ? { ExistingId: source.id } : { New: source },
         datasets: datasets.map(({ name, units, description, column }) => ({

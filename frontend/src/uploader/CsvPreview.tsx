@@ -4,19 +4,19 @@ import css from './Uploader.module.css'
 export default function CsvPreview({
     csv,
     idColumn = undefined,
-    dateColumn = undefined,
+    dateColumns = [],
     dataColumns = [],
 }: {
     csv: Papa.ParseResult<any>
     idColumn?: string
-    dateColumn?: string
+    dateColumns?: string[]
     dataColumns?: string[]
 }) {
     const getClassName = (column: string): string | undefined => {
         if (column === idColumn) {
             return css.idColumn
         }
-        if (column === dateColumn) {
+        if (dateColumns.includes(column)) {
             return css.dateColumn
         }
         if (dataColumns.includes(column)) {

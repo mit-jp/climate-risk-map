@@ -17,7 +17,11 @@ pub struct Column {
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
 pub struct UploadMetadata {
     pub id_column: String,
-    pub date_column: String,
+    pub start_date_column: String,
+    /// When absent, each row covers the whole period its start value names
+    /// (a year or a single day).
+    #[serde(default)]
+    pub end_date_column: Option<String>,
     pub geography_type: i32,
     pub source: Source,
     pub datasets: Vec<dataset::Json>,
@@ -33,7 +37,8 @@ impl fmt::Display for UploadMetadata {
 fn test_parse_metadata() {
     let metadata_string = r#"{
         "id_column": "id",
-        "date_column": "date",
+        "start_date_column": "start_date",
+        "end_date_column": "end_date",
         "geography_type": 1,
         "source": {
             "New": {
@@ -59,7 +64,8 @@ fn test_parse_metadata() {
         metadata,
         UploadMetadata {
             id_column: "id".to_string(),
-            date_column: "date".to_string(),
+            start_date_column: "start_date".to_string(),
+            end_date_column: Some("end_date".to_string()),
             geography_type: 1,
             source: Source::New(data_source::Creator {
                 name: "US Census Bureau".to_string(),
