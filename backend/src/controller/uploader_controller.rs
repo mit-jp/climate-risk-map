@@ -34,7 +34,9 @@ enum Error {
         geo_id: String,
         row: usize,
     },
-    #[display(fmt = "Invalid date {value} in column {column}, row {row}")]
+    #[display(
+        fmt = "Invalid date {value} in column {column}, row {row}. Use a year (2021), a month (2021-03), or a date (2021-03-15)."
+    )]
     InvalidDate {
         column: String,
         value: String,
