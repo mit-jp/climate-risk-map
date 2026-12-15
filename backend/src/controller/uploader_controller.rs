@@ -440,47 +440,6 @@ fn contradiction<'a>(
     (earlier.until < later.since).then_some((*earlier, *later))
 }
 
-async fn validate_chosen_datasets(
-    metadata: &UploadMetadata,
-    app_state: &AppState<'_>,
-) -> Result<HashMap<String, Dataset>, Error> {
-    if metadata.existing_datasets.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let ids: Vec<i32> = metadata.existing_datasets.iter().map(|d| d.id).collect();
-    let found: HashMap<i32, Dataset> = app_state
-        .database
-        .dataset
-        .by_ids(&ids)
-        .await?
-        .into_iter()
-        .map(|d| (d.id, d))
-        .collect();
-
-    let missing: Vec<i32> = ids
-        .iter()
-        .filter(|id| !found.contains_key(id))
-        .copied()
-        .collect();
-    if !missing.is_empty() {
-        return Err(Error::DatasetsNotFound(missing));
-    }
-
-    let mut by_column = HashMap::new();
-    let mut seen = HashSet::new();
-    for existing in &metadata.existing_datasets {
-        let dataset = &found[&existing.id];
-        if !seen.insert(existing.id) {
-            return Err(Error::DatasetChosenTwice(dataset.clone()));
-        }
-        if dataset.geography_type != metadata.geography_type {
-            return Err(Error::DatasetGeographyTypeMismatch(dataset.clone()));
-        }
-        by_column.insert(existing.column.clone(), dataset.clone());
-    }
-    Ok(by_column)
-}
-
 #[post("/upload")]
 async fn upload(
     MultipartForm(form): MultipartForm<UploadForm>,
@@ -511,7 +470,41 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
-    let existing_datasets = validate_chosen_datasets(&metadata, &app_state).await?;
+    let chosen_ids: Vec<i32> = metadata.existing_datasets.iter().map(|d| d.id).collect();
+    let chosen_datasets: HashMap<i32, Dataset> = if chosen_ids.is_empty() {
+        HashMap::new()
+    } else {
+        app_state
+            .database
+            .dataset
+            .by_ids(&chosen_ids)
+            .await?
+            .into_iter()
+            .map(|d| (d.id, d))
+            .collect()
+    };
+
+    let missing: Vec<i32> = chosen_ids
+        .iter()
+        .filter(|id| !chosen_datasets.contains_key(id))
+        .copied()
+        .collect();
+    if !missing.is_empty() {
+        return Err(Error::DatasetsNotFound(missing));
+    }
+
+    let mut existing_datasets: HashMap<String, Dataset> = HashMap::new();
+    let mut seen = HashSet::new();
+    for chosen in &metadata.existing_datasets {
+        let dataset = &chosen_datasets[&chosen.id];
+        if !seen.insert(chosen.id) {
+            return Err(Error::DatasetChosenTwice(dataset.clone()));
+        }
+        if dataset.geography_type != metadata.geography_type {
+            return Err(Error::DatasetGeographyTypeMismatch(dataset.clone()));
+        }
+        existing_datasets.insert(chosen.column.clone(), dataset.clone());
+    }
 
     let geo_ids: HashSet<GeoId> = data
         .iter()
