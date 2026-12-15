@@ -78,11 +78,11 @@ impl<'c> Table<'c, GeoId> {
     ) -> Result<Vec<geo_id::Vintages>, sqlx::Error> {
         sqlx::query_as(
             "
-            SELECT id, name, first_vintage, last_vintage
+            SELECT id, name, since, until
             FROM geo_id
             WHERE geography_type = $1
             AND id = ANY($2)
-            AND (first_vintage IS NOT NULL OR last_vintage IS NOT NULL)
+            AND (since IS NOT NULL OR until IS NOT NULL)
             ORDER BY id
             ",
         )
@@ -106,7 +106,7 @@ mod tests {
         let vintages = geo_ids.vintages(1, &[9001, 9110, 25009]).await.unwrap();
         let vintages: Vec<_> = vintages
             .iter()
-            .map(|county| (county.id, county.first_vintage, county.last_vintage))
+            .map(|county| (county.id, county.since, county.until))
             .collect();
         assert_eq!(
             vintages,

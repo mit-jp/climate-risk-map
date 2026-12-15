@@ -11,12 +11,12 @@ type Vintages = [number, number]
 
 // Counties change from one Census vintage to the next, and data keeps the ids of its own vintage.
 // So usa.json has every version of the counties that changed, and each of those says which
-// vintages have it: Connecticut's eight counties have `lastVintage: 2021` in their properties,
-// and the planning regions that replaced them `firstVintage: 2022`. A county with neither is in
+// vintages have it: Connecticut's eight counties have `until: 2021` in their properties,
+// and the planning regions that replaced them `since: 2022`. A county with neither is in
 // every vintage.
 const vintagesOf = ({ properties }: Feature): Vintages => [
-    properties?.firstVintage ?? -Infinity,
-    properties?.lastVintage ?? Infinity,
+    properties?.since ?? -Infinity,
+    properties?.until ?? Infinity,
 ]
 
 const overlap = ([first, last]: Vintages, [otherFirst, otherLast]: Vintages) =>

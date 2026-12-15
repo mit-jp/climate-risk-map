@@ -296,17 +296,13 @@ fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) ->
         let (earliest, latest) = slices
             .entry((&row.dataset, row.start_date, row.end_date))
             .or_default();
-        if county.last_vintage.is_some()
-            && earliest.map_or(true, |e| {
-                (county.last_vintage, county.id) < (e.last_vintage, e.id)
-            })
+        if county.until.is_some()
+            && earliest.map_or(true, |e| (county.until, county.id) < (e.until, e.id))
         {
             *earliest = Some(county);
         }
-        if county.first_vintage.is_some()
-            && latest.map_or(true, |l| {
-                (county.first_vintage, county.id) > (l.first_vintage, l.id)
-            })
+        if county.since.is_some()
+            && latest.map_or(true, |l| (county.since, county.id) > (l.since, l.id))
         {
             *latest = Some(county);
         }
@@ -314,7 +310,7 @@ fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) ->
     slices
         .into_iter()
         .find_map(|((dataset, start_date, end_date), slice)| match slice {
-            (Some(earlier), Some(later)) if earlier.last_vintage < later.first_vintage => {
+            (Some(earlier), Some(later)) if earlier.until < later.since => {
                 Some(Error::MixedCountyVintages {
                     dataset: dataset.to_string(),
                     start_date,
@@ -529,12 +525,12 @@ mod tests {
         assert_matches!(result, Err(Error::InvalidCsv(_)));
     }
 
-    fn county(id: i64, first_vintage: Option<i16>, last_vintage: Option<i16>) -> Vintages {
+    fn county(id: i64, since: Option<i16>, until: Option<i16>) -> Vintages {
         Vintages {
             id,
             name: format!("county {id}"),
-            first_vintage,
-            last_vintage,
+            since,
+            until,
         }
     }
 

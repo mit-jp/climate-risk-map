@@ -37,13 +37,12 @@ pub struct County {
     pub name: String,
 }
 
-/// A county that isn't in every Census vintage, and the first and last vintages that have it.
-/// `None` means it has been there since before, or is still there after, the vintages our data
-/// comes from.
+/// A county that isn't in every Census vintage. `since` is the first vintage (a year) that has
+/// it and `until` the last, both inclusive. `None` means no limit on that side.
 #[derive(FromRow, Serialize, Debug, PartialEq, Eq, Clone)]
 pub struct Vintages {
     pub id: i64,
     pub name: String,
-    pub first_vintage: Option<i16>,
-    pub last_vintage: Option<i16>,
+    pub since: Option<i16>,
+    pub until: Option<i16>,
 }

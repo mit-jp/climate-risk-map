@@ -183,8 +183,8 @@ export type UploadError =
               dataset: string
               start_date: string
               end_date: string
-              earlier: { id: number; name: string; last_vintage: number }
-              later: { id: number; name: string; first_vintage: number }
+              earlier: { id: number; name: string; until: number }
+              later: { id: number; name: string; since: number }
           }
       }
 

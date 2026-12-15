@@ -141,9 +141,8 @@ function Error({
                         <p>
                             Column {e.info.dataset} has counties of different years for{' '}
                             {e.info.start_date} to {e.info.end_date}: {e.info.earlier.name} (
-                            {e.info.earlier.id}) was replaced after {e.info.earlier.last_vintage},
-                            and {e.info.later.name} ({e.info.later.id}) is new in{' '}
-                            {e.info.later.first_vintage}.
+                            {e.info.earlier.id}) was replaced after {e.info.earlier.until}, and{' '}
+                            {e.info.later.name} ({e.info.later.id}) is new in {e.info.later.since}.
                         </p>
                         <p>Use one year&apos;s counties for each date.</p>
                     </>
