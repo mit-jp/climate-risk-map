@@ -54,6 +54,9 @@ export default function RegionNavigation() {
                     <MenuItem value="World" aria-label="world">
                         World
                     </MenuItem>
+                    <MenuItem value="WorldAdm1" aria-label="world states and provinces">
+                        World states and provinces
+                    </MenuItem>
                     <MenuItem value="USA" aria-label="usa">
                         USA
                     </MenuItem>

@@ -24,6 +24,7 @@ type TopoJsonFile =
     | 'usa.json'
     | 'world.json'
     | 'essex-ma-towns.json'
+    | 'adm1-topo.json'
     | 'roads-topo.json'
     | 'railroads-topo.json'
     | 'waterways-topo.json'
@@ -45,6 +46,7 @@ const FILE_FOR: Record<Region, TopoJsonFile> = {
     USA: 'usa.json',
     World: 'world.json',
     EssexMassachusetts: 'essex-ma-towns.json',
+    WorldAdm1: 'adm1-topo.json',
 }
 
 function Home() {
@@ -58,6 +60,7 @@ function Home() {
                 USA: GeographyType.USACounty,
                 World: GeographyType.World,
                 EssexMassachusetts: GeographyType.USACity,
+                WorldAdm1: GeographyType.WorldAdm1,
             }[region],
         })
 

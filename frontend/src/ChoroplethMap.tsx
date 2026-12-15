@@ -27,6 +27,9 @@ export const countries = (map: TopoJson) =>
 export const massachusettsCities = (map: TopoJson) =>
     feature(map, map.objects.cities as GeometryCollection<GeoJsonProperties>).features
 
+export const adm1Regions = (map: TopoJson) =>
+    feature(map, map.objects.regions as GeometryCollection<GeoJsonProperties>).features
+
 type Props = {
     map: GeoMap
     selectedMapVisualizations: MapVisualization[]
@@ -62,6 +65,7 @@ function ChoroplethMap(
         USA: USACounties,
         World: countries,
         EssexMassachusetts: massachusettsCities,
+        WorldAdm1: adm1Regions,
     }[map.region](map.topoJson)
 
     return (

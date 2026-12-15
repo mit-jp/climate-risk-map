@@ -32,6 +32,7 @@ const getSubtitle = (
         USA: 'United States',
         World: 'World',
         EssexMassachusetts: 'Essex County, Massachusetts',
+        WorldAdm1: 'World states and provinces',
     }[region]
 }
 
