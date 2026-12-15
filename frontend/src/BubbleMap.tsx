@@ -34,7 +34,7 @@ function BubbleMap({ map, data, legendTitle, color }: Props) {
         World: countries,
         EssexMassachusetts: massachusettsCities,
         WorldAdm1: adm1Regions,
-    }[map.region](map.topoJson)
+    }[map.region](map.topoJson, data)
     const { max } = getDomain(data)
     const valueToRadius = scaleSqrt([0, max], [0, 40])
     const regionToRadius = makeRegionToRadius(valueToRadius, data)

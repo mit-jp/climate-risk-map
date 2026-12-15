@@ -52,6 +52,8 @@ geo2topo -n overlay=temp-map.ndjson | # convert the geojson file to a topojson f
 
 You should play around with `toposimplify` and `topoquantize` in order to find a good balance of space efficiency and resolution. Once you have the topojson file exported, you can copy it to [`frontend/public/`](frontend/public/) and load it up in the frontend code.
 
+`usa.json` is made by [`usa counties/convert.fish`](https://github.com/mit-jp/map-data-cleaning/tree/main/usa%20counties) from the 2025 Census counties. It has both the old and the new counties of Connecticut (planning regions since 2022) and Alaska (Valdez-Cordova split in 2019): `counties` holds the unchanged ones, `oldCounties` and `newCounties` the two versions. The map draws each state's new counties if the data has any of them, or else its old ones.
+
 ### Frontend
 
 This is the most complex part. The best way to go about adding a completely new region to the frontend is to search the repo for references to other topojson files, then add references to your new topojson file in those places, then update everywhere where there are typescript errors after that.
