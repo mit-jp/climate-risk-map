@@ -37,7 +37,7 @@ describe('USACounties', () => {
 })
 
 describe('mismatchedCounties', () => {
-    it('finds the counties in the data that no one vintage has', () => {
+    it("finds the counties whose vintages contradict another dataset's", () => {
         const mismatched = mismatchedCounties(map, [
             [
                 [9001, 1],

@@ -281,8 +281,8 @@ struct UploadForm {
 }
 
 /// Counties change from one Census vintage to the next, so the data of one dataset and date
-/// can't have two counties that no vintage has both of, like one of Connecticut's counties
-/// (through 2021) and one of its planning regions (from 2022). A file may have both for
+/// can't have two counties with contradictory vintages, like one of Connecticut's counties
+/// (until 2021) and one of its planning regions (since 2022). A file may have both for
 /// different dates.
 fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();

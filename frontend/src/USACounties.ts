@@ -42,15 +42,15 @@ const vintagesOfData = (counties: Feature[], data: Ids): Vintages =>
 export const USACounties = (map: TopoJson, data?: Ids) => {
     const counties = allCounties(map)
     const [first, last] = data ? vintagesOfData(counties, data) : [-Infinity, Infinity]
-    // data whose counties no single vintage has gets the newest counties
+    // data whose counties have contradictory vintages gets the newest counties
     const vintage = first <= last ? last : Infinity
     return counties.filter((county) => overlap(vintagesOf(county), [vintage, vintage]))
 }
 
 /**
- * The datasets' counties that can't be combined, because no vintage has both them and another
- * dataset's counties: one dataset has Connecticut's counties, another its planning
- * regions. Keyed by the id of the counties' state.
+ * The datasets' counties that can't be combined, because their vintages contradict another
+ * dataset's: one dataset has Connecticut's counties, another its planning regions. Keyed by the
+ * id of the counties' state.
  */
 export const mismatchedCounties = (map: TopoJson, datasets: Data2[]): Map<GeoId, Set<GeoId>> => {
     const counties = allCounties(map)
