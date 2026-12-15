@@ -2,6 +2,7 @@ import { skipToken } from '@reduxjs/toolkit/dist/query'
 import { useMemo, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import Color from './Color'
+import { MapSelection } from './DataSelector'
 import DataDescription from './DataDescription'
 import DataProcessor, { getDomain } from './DataProcessor'
 import DataSourceDescription from './DataSourceDescription'
@@ -54,6 +55,54 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+/** The "About this data" and "About this dataset" dropdowns for one map */
+function MapDescription({
+    map,
+    selection,
+}: {
+    map: MapVisualization
+    selection: MapSelection | undefined
+}) {
+    const dataSource = selection ? map.sources[selection.dataSource] : undefined
+    return (
+        <>
+            <DataDescription name={map.displayName} description={map.description} />
+            {dataSource && <DataSourceDescription dataSource={dataSource} />}
+        </>
+    )
+}
+
+/** One set of dropdowns, or a titled box of them per map when several are combined */
+function MapDescriptions({
+    maps,
+    selections,
+}: {
+    maps: MapVisualization[]
+    selections: MapSelection[]
+}) {
+    const selectionOf = (map: MapVisualization) =>
+        selections.find((selection) => selection.mapVisualization === map.id)
+    if (maps.length === 1) {
+        return (
+            <div className={css.dataDescriptions} id="data-desc">
+                <MapDescription map={maps[0]} selection={selectionOf(maps[0])} />
+            </div>
+        )
+    }
+    return (
+        <div id="data-desc">
+            {maps.map((map) => (
+                <section key={map.id} className={css.mapDescriptionGroup}>
+                    <h3>{map.displayName}</h3>
+                    <div className={css.dataDescriptions}>
+                        <MapDescription map={map} selection={selectionOf(map)} />
+                    </div>
+                </section>
+            ))}
+        </div>
+    )
+}
+
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -138,8 +187,6 @@ function MapWrapper({
                 : undefined,
         [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData]
     )
-    const dataSource =
-        maps[0] && selections[0] ? maps[0].sources[selections[0].dataSource] : undefined
     const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
 
@@ -251,15 +298,7 @@ function MapWrapper({
                 {map && (
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}
-                <div className={css.dataDescriptions} id="data-desc">
-                    {maps[0] && (
-                        <DataDescription
-                            name={maps[0].displayName}
-                            description={maps[0].description}
-                        />
-                    )}
-                    {dataSource && <DataSourceDescription dataSource={dataSource} />}
-                </div>
+                {maps.length > 0 && <MapDescriptions maps={maps} selections={selections} />}
             </div>
             <MapTooltip
                 data={processedData}
