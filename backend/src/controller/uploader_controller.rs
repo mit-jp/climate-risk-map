@@ -161,21 +161,22 @@ fn parse_date_column(
 fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Parsed>, Error> {
     let mut new_data: HashSet<data::Parsed> = HashSet::new();
     let mut reader = csv::Reader::from_reader(file);
-    for (i, result) in reader.deserialize().enumerate() {
+    // Number rows from 1 at the first row under the header: errors show them to people.
+    for (row, result) in (1..).zip(reader.deserialize()) {
         let record: HashMap<String, String> = result?;
         let id_str = match record.get(&metadata.id_column) {
             None => {
                 return Err(Error::MissingColumn {
                     record,
                     column: metadata.id_column.clone(),
-                    row: i,
+                    row,
                 })
             }
             Some(id_str) => id_str,
         };
         let id = id_str.parse::<i64>().map_err(|_| Error::GeoIdNotNumeric {
             geo_id: id_str.to_string(),
-            row: i,
+            row,
         })?;
 
         // Without an end date column, the start value's precision sets the
@@ -185,13 +186,14 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             .as_deref()
             .filter(|c| !c.is_empty())
             .unwrap_or(&metadata.start_date_column);
-        let start_date = parse_date_column(&record, &metadata.start_date_column, Bound::Start, i)?;
-        let end_date = parse_date_column(&record, end_date_column, Bound::End, i)?;
+        let start_date =
+            parse_date_column(&record, &metadata.start_date_column, Bound::Start, row)?;
+        let end_date = parse_date_column(&record, end_date_column, Bound::End, row)?;
         if end_date < start_date {
             return Err(Error::EndBeforeStart {
                 start_date,
                 end_date,
-                row: i,
+                row,
             });
         }
 
@@ -201,7 +203,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                     return Err(Error::MissingColumn {
                         record,
                         column: dataset.column.clone(),
-                        row: i,
+                        row,
                     })
                 }
                 Some(value) => value,
@@ -228,7 +230,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                             id,
                             value,
                         },
-                        row: i,
+                        row,
                     });
                 }
             }
@@ -387,7 +389,7 @@ mod tests {
             result,
             Err(Error::MissingColumn { column, row, record })
             if column == "value2"
-            && row == 0
+            && row == 1
             && record == HashMap::from([
                 ("id".to_string(), "1".to_string()),
                 ("date".to_string(), "2020".to_string()),
@@ -405,7 +407,7 @@ mod tests {
             result,
             Err(Error::MissingColumn { column, row, record })
             if column == "id"
-            && row == 0
+            && row == 1
             && record == HashMap::from([
                 ("date".to_string(), "2020".to_string()),
                 ("value1".to_string(), "11".to_string()),
@@ -423,7 +425,7 @@ mod tests {
             result,
             Err(Error::MissingColumn { column, row, record })
             if column == "date"
-            && row == 0
+            && row == 1
             && record == HashMap::from([
                 ("id".to_string(), "1".to_string()),
                 ("value1".to_string(), "11".to_string()),
@@ -511,7 +513,7 @@ mod tests {
         assert_matches!(
             result,
             Err(Error::InvalidDate { column, value, row })
-            if column == "date" && value == "twenty" && row == 1
+            if column == "date" && value == "twenty" && row == 2
         );
     }
 
@@ -530,7 +532,7 @@ mod tests {
         assert_matches!(
             result,
             Err(Error::EndBeforeStart { start_date, end_date, row })
-            if start_date == date(2023, 1, 1) && end_date == date(2021, 12, 31) && row == 1
+            if start_date == date(2023, 1, 1) && end_date == date(2021, 12, 31) && row == 2
         );
     }
 
