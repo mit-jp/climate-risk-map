@@ -3,7 +3,6 @@ import Papa from 'papaparse'
 import React, { FormEvent, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
-    CountyVintageRange,
     GeographyType,
     UploadError,
     useGetDataSourcesQuery,
@@ -99,8 +98,8 @@ function Error({
                         </ul>
                     </>
                 )
-            case 'DatasetsNotFound':
-                return <p>These datasets no longer exist: {e.info.join(', ')}</p>
+            case 'DatasetNotFound':
+                return <p>A dataset you chose no longer exists (id {e.info}). Pick another.</p>
             case 'DatasetChosenTwice':
                 return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
             case 'DatasetGeographyTypeMismatch': {
@@ -180,8 +179,9 @@ function Error({
                 return (
                     <>
                         <p>
-                            Counties change over time, and column {e.info.dataset} has both an old
-                            county and a newer one for {e.info.start_date} to {e.info.end_date}:
+                            Counties change over time, and the dataset for column {e.info.dataset}{' '}
+                            would have both an old county and a newer one for {e.info.start_date} to{' '}
+                            {e.info.end_date}:
                         </p>
                         <ul>
                             <li>
@@ -195,34 +195,6 @@ function Error({
                         </ul>
                     </>
                 )
-            case 'CountyVintagesDifferFromStored': {
-                const countyYears = ({ since, until }: CountyVintageRange) => {
-                    if (since !== null && until !== null)
-                        return `a county from ${since} to ${until}`
-                    if (until !== null) return `a county until ${until}`
-                    if (since !== null) return `a county since ${since}`
-                    return 'a county'
-                }
-                return (
-                    <>
-                        <p>
-                            Counties change over time, and no Census vintage has both of these
-                            counties, so they can&apos;t share {e.info.start_date} to{' '}
-                            {e.info.end_date} in {e.info.dataset}:
-                        </p>
-                        <ul>
-                            <li>
-                                {e.info.stored.name} ({e.info.stored.id}),{' '}
-                                {countyYears(e.info.stored)}, which {e.info.dataset} already has
-                            </li>
-                            <li>
-                                {e.info.uploaded.name} ({e.info.uploaded.id}),{' '}
-                                {countyYears(e.info.uploaded)}, which this file adds
-                            </li>
-                        </ul>
-                    </>
-                )
-            }
             default: {
                 const exhaustiveCheck: never = e
                 return exhaustiveCheck

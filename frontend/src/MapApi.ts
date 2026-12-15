@@ -106,13 +106,6 @@ export type GeographyType = {
     name: string
 }
 
-export type CountyVintageRange = {
-    id: number
-    name: string
-    since: number | null
-    until: number | null
-}
-
 export type UploadError =
     | {
           name: 'MissingColumn'
@@ -194,17 +187,7 @@ export type UploadError =
               later: { id: number; name: string; since: number }
           }
       }
-    | {
-          name: 'CountyVintagesDifferFromStored'
-          info: {
-              dataset: string
-              start_date: string
-              end_date: string
-              stored: CountyVintageRange
-              uploaded: CountyVintageRange
-          }
-      }
-    | { name: 'DatasetsNotFound'; info: number[] }
+    | { name: 'DatasetNotFound'; info: number }
     | { name: 'DatasetChosenTwice'; info: Dataset }
     | { name: 'DatasetGeographyTypeMismatch'; info: Dataset }
     | {

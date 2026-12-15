@@ -14,11 +14,17 @@ pub struct Column {
     pub name: String,
 }
 
-/// A csv column whose values go into a dataset that already exists.
+/// The dataset a csv column's values go into
 #[derive(Deserialize, Serialize, Debug, PartialEq, Clone)]
-pub struct ExistingDataset {
+pub enum DatasetChoice {
+    ExistingId(i32),
+    New(dataset::Json),
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq, Clone)]
+pub struct DataColumn {
     pub column: String,
-    pub id: i32,
+    pub dataset: DatasetChoice,
 }
 
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
@@ -34,21 +40,7 @@ pub struct UploadMetadata {
     pub end_date_column: Option<String>,
     pub geography_type: i32,
     pub source: Source,
-    /// Columns that create new datasets
-    pub datasets: Vec<dataset::Json>,
-    /// Columns that add data to datasets that already exist
-    #[serde(default)]
-    pub existing_datasets: Vec<ExistingDataset>,
-}
-
-impl UploadMetadata {
-    /// Every csv column that holds data, for new and existing datasets alike
-    pub fn data_columns(&self) -> impl Iterator<Item = &String> {
-        self.datasets
-            .iter()
-            .map(|d| &d.column)
-            .chain(self.existing_datasets.iter().map(|d| &d.column))
-    }
+    pub datasets: Vec<DataColumn>,
 }
 
 impl fmt::Display for UploadMetadata {
@@ -73,13 +65,17 @@ fn test_parse_metadata() {
         },
         "datasets": [
             {
-                "name": "Population",
-                "units": "people",
-                "description": "this is the description",
-                "column": "POPESTIMATE"
-            }
-        ],
-        "existing_datasets": [{ "column": "POP2", "id": 3 }]
+                "column": "POPESTIMATE",
+                "dataset": {
+                    "New": {
+                        "name": "Population",
+                        "units": "people",
+                        "description": "this is the description"
+                    }
+                }
+            },
+            { "column": "POP2", "dataset": { "ExistingId": 3 } }
+        ]
     }"#;
     let metadata: UploadMetadata = match serde_json::from_str(metadata_string) {
         Ok(m) => m,
@@ -97,16 +93,20 @@ fn test_parse_metadata() {
                 description: "Population estimates by the US Census Bureau".to_string(),
                 link: "https://www.census.gov".to_string(),
             }),
-            datasets: vec![dataset::Json {
-                name: "Population".to_string(),
-                units: "people".to_string(),
-                description: "this is the description".to_string(),
-                column: "POPESTIMATE".to_string(),
-            }],
-            existing_datasets: vec![ExistingDataset {
-                column: "POP2".to_string(),
-                id: 3,
-            }],
+            datasets: vec![
+                DataColumn {
+                    column: "POPESTIMATE".to_string(),
+                    dataset: DatasetChoice::New(dataset::Json {
+                        name: "Population".to_string(),
+                        units: "people".to_string(),
+                        description: "this is the description".to_string(),
+                    }),
+                },
+                DataColumn {
+                    column: "POP2".to_string(),
+                    dataset: DatasetChoice::ExistingId(3),
+                },
+            ],
         }
     )
 }

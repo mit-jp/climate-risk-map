@@ -33,9 +33,9 @@ pub struct Creator {
 }
 
 impl Creator {
-    pub fn from(dataset: Json, geography_type: i32) -> Self {
+    pub fn from(column: String, dataset: Json, geography_type: i32) -> Self {
         Creator {
-            column: dataset.column,
+            column,
             short_name: slug(&dataset.name),
             name: dataset.name,
             units: dataset.units,
@@ -47,7 +47,6 @@ impl Creator {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Json {
-    pub column: String,
     pub name: String,
     pub units: String,
     pub description: String,
