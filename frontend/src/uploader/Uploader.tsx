@@ -10,7 +10,7 @@ import {
     useUploadMutation,
 } from '../MapApi'
 import CsvPreview from './CsvPreview'
-import plainGeography from './plainGeography'
+import geographyName from './geographyName'
 import MetadataForm from './MetadataForm'
 import UploadData, { FormData, uploadDataFromForm } from './UploadData'
 import css from './Uploader.module.css'
@@ -58,8 +58,8 @@ function Error({
     geographyTypes?: GeographyType[]
     geographyType?: number
 }) {
-    const geographyName = geographyTypes?.find((g) => g.id === geographyType)?.name
-    const idName = geographyName ? `${geographyName} ID` : 'Geo ID'
+    const uploadGeography = geographyName(geographyType, geographyTypes)
+    const idName = uploadGeography ? `${uploadGeography} ID` : 'Geo ID'
     const details = (e: UploadError) => {
         switch (e.name) {
             case 'InvalidCsv':
@@ -112,15 +112,12 @@ function Error({
             case 'DatasetChosenTwice':
                 return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
             case 'DatasetGeographyTypeMismatch': {
-                const needed = geographyTypes?.find((g) => g.id === e.info.geography_type)?.name
+                const needed = geographyName(e.info.geography_type, geographyTypes)
                 return (
                     <p>
-                        {e.info.name} has data by {plainGeography(e.info.geography_type) ?? needed},
-                        but this upload&apos;s geography type is{' '}
-                        {plainGeography(geographyType) ?? geographyName ?? 'different'}. Set the
-                        geography type to {needed ?? plainGeography(e.info.geography_type)}, or add
-                        this column to a dataset with data by{' '}
-                        {plainGeography(geographyType) ?? geographyName}.
+                        {e.info.name} has data by {needed}, but this upload&apos;s geography type is{' '}
+                        {uploadGeography}. Set the geography type to {needed}, or add this column to
+                        a dataset with data by {uploadGeography}.
                     </p>
                 )
             }

@@ -12,7 +12,7 @@ import {
 import { useDispatch } from 'react-redux'
 import { useGetDatasetsQuery, useGetGeographyTypesQuery } from '../MapApi'
 import ColumnEditor from './ColumnEditor'
-import plainGeography from './plainGeography'
+import geographyName from './geographyName'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange, setExistingDataset } from './uploaderSlice'
 
@@ -35,7 +35,7 @@ export default function DatasetEditor({
     const existing = allDatasets.find((d) => d.id === dataset.existingId) ?? null
     const wrongGeography = existing !== null && existing.geography_type !== geographyType
     const { data: geographyTypes = [] } = useGetGeographyTypesQuery(undefined)
-    const neededName = geographyTypes.find((g) => g.id === existing?.geography_type)?.name
+    const neededGeography = geographyName(existing?.geography_type, geographyTypes)
 
     return (
         <Card className={css.datasetEditor}>
@@ -89,11 +89,7 @@ export default function DatasetEditor({
                                 error={wrongGeography}
                                 helperText={
                                     wrongGeography
-                                        ? `${existing.name} has data by ${
-                                              plainGeography(existing.geography_type) ?? neededName
-                                          }. Set the geography type to ${
-                                              neededName ?? plainGeography(existing.geography_type)
-                                          }.`
+                                        ? `${existing.name} needs the geography type ${neededGeography}`
                                         : undefined
                                 }
                             />

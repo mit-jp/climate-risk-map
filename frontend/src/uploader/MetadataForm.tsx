@@ -11,6 +11,7 @@ import { useDispatch } from 'react-redux'
 import { GeographyType } from '../MapApi'
 import { DataSource } from '../MapVisualization'
 import DatasetEditor from './DatasetEditor'
+import geographyName from './geographyName'
 import NewSourceInput from './NewSourceInput'
 import { FormData } from './UploadData'
 import css from './Uploader.module.css'
@@ -73,11 +74,14 @@ export default function MetadataForm({
                 onChange={(e) => dispatch(setGeographyType(Number(e.target.value)))}
                 value={geographyType}
             >
-                {geographyTypes.map((type) => (
-                    <MenuItem value={type.id} key={type.id}>
-                        {type.name}
-                    </MenuItem>
-                ))}
+                {geographyTypes.map((type) => {
+                    const name = geographyName(type.id, geographyTypes) ?? type.name
+                    return (
+                        <MenuItem value={type.id} key={type.id}>
+                            {name.charAt(0).toUpperCase() + name.slice(1)}
+                        </MenuItem>
+                    )
+                })}
             </Select>
             <Select
                 required
