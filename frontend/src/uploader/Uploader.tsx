@@ -131,8 +131,9 @@ function Error({
                             Some of this data would overwrite data that&apos;s already saved in the
                             database. The upload is blocked so you don&apos;t accidentally overwrite
                             something you didn&apos;t intend to. Either delete the existing data, or
-                            remove these rows from your csv:
+                            remove the overlapping data from your csv.
                         </p>
+                        <p>How much of your csv is already saved:</p>
                         <ul>
                             {e.info.map((overlap) => (
                                 <li
