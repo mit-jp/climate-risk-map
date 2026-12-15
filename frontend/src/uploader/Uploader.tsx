@@ -116,6 +116,8 @@ function Error({
                 return <p>Invalid metadata: {e.info}</p>
             case 'MissingFile':
                 return <p>Missing file</p>
+            case 'FileTooLarge':
+                return <p>The file is too large. The limit is 50 MB.</p>
             case 'Internal':
                 return <p>Something went wrong on the server. Contact an admin.</p>
             case 'InvalidDate':

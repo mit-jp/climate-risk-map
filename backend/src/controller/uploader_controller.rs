@@ -11,7 +11,7 @@ use crate::date;
 use actix_multipart::form::{tempfile::TempFile, text::Text, MultipartForm, MultipartFormConfig};
 use actix_web::{
     http::{StatusCode, Uri},
-    post, web, HttpResponse,
+    post, web, HttpResponse, ResponseError,
 };
 use derive_more::Display;
 use serde::Serialize;
@@ -67,6 +67,7 @@ enum Error {
     MissingMetadata,
     InvalidMetadata(String),
     MissingFile,
+    FileTooLarge,
     Internal(String),
 }
 
@@ -104,9 +105,15 @@ impl actix_web::error::ResponseError for Error {
 }
 
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
-    // No size limit on uploads, as before. The default would reject files
-    // over 50 MiB.
-    cfg.app_data(MultipartFormConfig::default().total_limit(usize::MAX));
+    // Uploads over the default limit of 50 MiB are rejected. Report that the
+    // way this controller reports its other errors, so the uploader can show it.
+    cfg.app_data(MultipartFormConfig::default().error_handler(|error, _| {
+        if error.status_code() == StatusCode::PAYLOAD_TOO_LARGE {
+            Error::FileTooLarge.into()
+        } else {
+            error.into()
+        }
+    }));
     cfg.service(upload);
 }
 
