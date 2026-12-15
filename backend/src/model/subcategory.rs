@@ -7,7 +7,8 @@ pub struct Subcategory {
     pub id: i32,
 }
 
+/// The body for creating or renaming a subcategory.
 #[derive(Debug, Deserialize)]
-pub struct Creator {
+pub struct Name {
     pub name: String,
 }

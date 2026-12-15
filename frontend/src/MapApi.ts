@@ -369,6 +369,22 @@ export const mapApi = createApi({
             }),
             invalidatesTags: ['Subcategory'],
         }),
+        renameSubcategory: builder.mutation<Subcategory, Subcategory>({
+            query: ({ id, name }) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'PATCH',
+                body: { name },
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
+        deleteSubcategory: builder.mutation<undefined, number>({
+            query: (id) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'DELETE',
+                responseHandler: 'text',
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
         publishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>({
             query: (id) => ({
                 url: `editor/map-visualization-collection`,
@@ -488,6 +504,8 @@ export const {
     useGetPercentilesWithinParentQuery,
     useGetSubcategoriesQuery,
     useCreateSubcategoryMutation,
+    useRenameSubcategoryMutation,
+    useDeleteSubcategoryMutation,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
     useUpdateTabMutation,
