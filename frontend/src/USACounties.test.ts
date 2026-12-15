@@ -50,8 +50,7 @@ describe('mismatchedCounties', () => {
                 [25009, 1],
             ],
         ])
-        expect([...mismatched.keys()]).toEqual([9])
-        expect([...mismatched.get(9)!].sort()).toEqual([9001, 9110])
+        expect([...mismatched].sort()).toEqual([9001, 9110])
     })
 
     it('finds none when a dataset has no data for the state', () => {

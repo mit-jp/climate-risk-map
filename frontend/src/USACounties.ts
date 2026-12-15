@@ -3,7 +3,7 @@ import { feature } from 'topojson-client'
 import type { GeometryCollection } from 'topojson-specification'
 import { Data2 } from './MapApi'
 import { TopoJson } from './TopoJson'
-import { GeoId, stateId } from './appSlice'
+import { GeoId } from './appSlice'
 
 type Ids = { has: (id: GeoId) => boolean }
 type VintageRange = [since: number, until: number]
@@ -54,24 +54,21 @@ export const USACounties = (map: TopoJson, data?: Ids) => {
 }
 
 /**
- * The counties that can't be drawn on one map with these datasets, by state: a dataset has
- * them, and another dataset is from vintages that don't. For example, one dataset has
- * Connecticut's counties and another its planning regions.
+ * The counties that can't be drawn on one map with these datasets: a dataset has them, and
+ * another dataset is from vintages that don't. For example, one dataset has Connecticut's
+ * counties and another its planning regions.
  */
-export const mismatchedCounties = (map: TopoJson, datasets: Data2[]): Map<GeoId, Set<GeoId>> => {
+export const mismatchedCounties = (map: TopoJson, datasets: Data2[]): Set<GeoId> => {
     const counties = allCounties(map)
     const idsOfEach = datasets.map((dataset) => new Set(dataset.map(([geoId]) => geoId)))
     const rangeOfEach = idsOfEach.map((ids) => vintageRangeOfData(counties, ids))
-    const mismatched = new Map<GeoId, Set<GeoId>>()
-    counties
-        .filter((county) => idsOfEach.some((ids) => ids.has(Number(county.id))))
-        .filter((county) => {
-            const [since, until] = vintageRange(county)
-            return rangeOfEach.some(([first, last]) => until < first || last < since)
-        })
-        .map((county) => Number(county.id))
-        .forEach((id) =>
-            mismatched.set(stateId(id), (mismatched.get(stateId(id)) ?? new Set()).add(id))
-        )
-    return mismatched
+    return new Set(
+        counties
+            .filter((county) => idsOfEach.some((ids) => ids.has(Number(county.id))))
+            .filter((county) => {
+                const [since, until] = vintageRange(county)
+                return rangeOfEach.some(([first, last]) => until < first || last < since)
+            })
+            .map((county) => Number(county.id))
+    )
 }
