@@ -10,6 +10,7 @@ import {
     useUploadMutation,
 } from '../MapApi'
 import CsvPreview from './CsvPreview'
+import plainGeography from './plainGeography'
 import MetadataForm from './MetadataForm'
 import UploadData, { FormData, uploadDataFromForm } from './UploadData'
 import css from './Uploader.module.css'
@@ -110,19 +111,27 @@ function Error({
                 return <p>These datasets no longer exist: {e.info.join(', ')}</p>
             case 'DatasetChosenTwice':
                 return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
-            case 'DatasetGeographyTypeMismatch':
+            case 'DatasetGeographyTypeMismatch': {
+                const needed = geographyTypes?.find((g) => g.id === e.info.geography_type)?.name
                 return (
                     <p>
-                        {e.info.name} has a different geography type than this upload. Pick the
-                        geography type it uses.
+                        {e.info.name} has data by {plainGeography(e.info.geography_type) ?? needed},
+                        but this upload&apos;s geography type is{' '}
+                        {plainGeography(geographyType) ?? geographyName ?? 'different'}. Set the
+                        geography type to {needed ?? plainGeography(e.info.geography_type)}, or add
+                        this column to a dataset with data by{' '}
+                        {plainGeography(geographyType) ?? geographyName}.
                     </p>
                 )
+            }
             case 'DataAlreadyExists':
                 return (
                     <>
                         <p>
-                            Some of this data is already in its dataset from the same source. Remove
-                            those rows from the csv, or choose another source:
+                            Some of this data would overwrite data that&apos;s already saved in the
+                            database. The upload is blocked so you don&apos;t accidentally overwrite
+                            something you didn&apos;t intend to. Either delete the existing data, or
+                            remove these rows from your csv:
                         </p>
                         <ul>
                             {e.info.map((overlap) => (
@@ -130,7 +139,8 @@ function Error({
                                     key={`${overlap.dataset_name} ${overlap.start_date} ${overlap.end_date}`}
                                 >
                                     {overlap.dataset_name}, {overlap.start_date} to{' '}
-                                    {overlap.end_date}: {overlap.rows} rows
+                                    {overlap.end_date}: {overlap.rows}{' '}
+                                    {overlap.rows === 1 ? 'row' : 'rows'}
                                 </li>
                             ))}
                         </ul>

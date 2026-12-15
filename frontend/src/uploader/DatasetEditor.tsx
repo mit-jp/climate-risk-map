@@ -10,8 +10,9 @@ import {
     TextField,
 } from '@mui/material'
 import { useDispatch } from 'react-redux'
-import { useGetDatasetsQuery } from '../MapApi'
+import { useGetDatasetsQuery, useGetGeographyTypesQuery } from '../MapApi'
 import ColumnEditor from './ColumnEditor'
+import plainGeography from './plainGeography'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange, setExistingDataset } from './uploaderSlice'
 
@@ -33,6 +34,8 @@ export default function DatasetEditor({
     const options = allDatasets.filter((d) => d.geography_type === geographyType)
     const existing = allDatasets.find((d) => d.id === dataset.existingId) ?? null
     const wrongGeography = existing !== null && existing.geography_type !== geographyType
+    const { data: geographyTypes = [] } = useGetGeographyTypesQuery(undefined)
+    const neededName = geographyTypes.find((g) => g.id === existing?.geography_type)?.name
 
     return (
         <Card className={css.datasetEditor}>
@@ -86,7 +89,11 @@ export default function DatasetEditor({
                                 error={wrongGeography}
                                 helperText={
                                     wrongGeography
-                                        ? 'This dataset uses a different geography type'
+                                        ? `${existing.name} has data by ${
+                                              plainGeography(existing.geography_type) ?? neededName
+                                          }. Set the geography type to ${
+                                              neededName ?? plainGeography(existing.geography_type)
+                                          }.`
                                         : undefined
                                 }
                             />
