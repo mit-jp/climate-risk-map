@@ -50,3 +50,17 @@ test('HTML in a description is shown as text, not rendered', () => {
     expect(shownText()).toBe(text)
     expect(screen.queryByRole('link')).toBeNull()
 })
+
+test('each line is a paragraph, and blank lines and stray spaces are dropped', () => {
+    const { container } = render(
+        <DescriptionText
+            text={
+                ' Avalanche is a mass of snow.\nExpected Annual Loss (EAL) is...\n\n  See [NRI](https://hazards.fema.gov/nri). \n'
+            }
+        />
+    )
+    expect(container).toContainHTML(
+        '<div><p>Avalanche is a mass of snow.</p><p>Expected Annual Loss (EAL) is...</p>' +
+            '<p>See <a href="https://hazards.fema.gov/nri" target="_blank" rel="noopener noreferrer">NRI</a>.</p></div>'
+    )
+})
