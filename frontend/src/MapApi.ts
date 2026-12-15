@@ -4,7 +4,6 @@ import { Map } from 'immutable'
 import { Dataset, DatasetPatch } from './Dataset'
 import {
     ColorPalette,
-    GeographyType as GeographyTypeId,
     MapVisualization,
     MapVisualizationId,
     MapVisualizationPatch,
@@ -15,7 +14,6 @@ import {
     fetchMapVisualizationsByDataset,
 } from './MapVisualization'
 import { GeoId } from './appSlice'
-import type { GeoNames } from './GeoNames'
 import UploadData from './uploader/UploadData'
 
 export type DatasetId = number
@@ -56,7 +54,6 @@ export type DataSourcePatch = {
 }
 export type County = { id: number; name: string }
 export type State = { id: number; name: string }
-type GeoNameResponse = { id: GeoId; name: string; parent_name: string | null }
 export type PercentileQueryParams = {
     geoId: number
     category: number
@@ -212,17 +209,6 @@ export const mapApi = createApi({
         }),
         getStates: builder.query<Record<GeoId, State>, undefined>({
             query: () => 'state',
-        }),
-        getGeoNames: builder.query<GeoNames, GeographyTypeId>({
-            query: (geographyType) => `geo-id?geography_type=${geographyType}`,
-            transformResponse: (names: GeoNameResponse[]): GeoNames =>
-                Map(
-                    names.map(({ id, name, parent_name: parentName }) => [
-                        id,
-                        parentName === null ? { name } : { name, parentName },
-                    ])
-                ),
-            keepUnusedDataFor: 60 * 60, // names rarely change
         }),
         getPercentiles: builder.query<Percentiles, PercentileQueryParams>({
             queryFn: ({ geoId, category, geographyType }) => {
@@ -489,7 +475,6 @@ export const {
     useGetDatasetsQuery,
     useGetCountiesQuery,
     useGetStatesQuery,
-    useGetGeoNamesQuery,
     useGetPercentilesQuery,
     useGetStatePercentilesQuery,
     useGetSubcategoriesQuery,
