@@ -440,9 +440,7 @@ fn contradiction<'a>(
     (earlier.until < later.since).then_some((*earlier, *later))
 }
 
-/// Looks up the datasets the upload adds data to, keyed by csv column, and
-/// checks that each exists, is chosen once, and matches the upload's geography type.
-async fn find_existing_datasets(
+async fn validate_chosen_datasets(
     metadata: &UploadMetadata,
     app_state: &AppState<'_>,
 ) -> Result<HashMap<String, Dataset>, Error> {
@@ -513,7 +511,7 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
-    let existing_datasets = find_existing_datasets(&metadata, &app_state).await?;
+    let existing_datasets = validate_chosen_datasets(&metadata, &app_state).await?;
 
     let geo_ids: HashSet<GeoId> = data
         .iter()
