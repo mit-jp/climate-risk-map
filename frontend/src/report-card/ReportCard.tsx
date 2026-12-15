@@ -7,7 +7,7 @@ import {
     PercentileRow,
     useGetCountiesQuery,
     useGetPercentilesQuery,
-    useGetStatePercentilesQuery,
+    useGetPercentilesWithinParentQuery,
     useGetStatesQuery,
     useGetTabsQuery,
 } from '../MapApi'
@@ -98,7 +98,7 @@ function PercentileReport({
         category,
         geographyType,
     })
-    const { data: countySummaryByState } = useGetStatePercentilesQuery({
+    const { data: countySummaryByState } = useGetPercentilesWithinParentQuery({
         geoId,
         category,
         geographyType,

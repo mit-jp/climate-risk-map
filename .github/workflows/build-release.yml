@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-22.04
 
     env:
-      SQLX_VERSION: ^0.6.2
+      SQLX_VERSION: ^0.9.1
       SQLX_FEATURES: rustls postgres
       APP_URL: 127.0.0.1
       APP_PORT: 8080
@@ -74,13 +74,32 @@ jobs:
       - name: tar files to keep permissions
         run: |
           mv target/release/climate_risk_map ./
-          tar -cvf backend.tar climate_risk_map migrations
+          tar -cvf backend.tar climate_risk_map
         working-directory: backend
 
       - uses: actions/upload-artifact@v4
         with:
           name: backend
           path: backend/backend.tar
+
+  # Fails when a dependency in Cargo.lock has a known vulnerability. Not one of
+  # the deploy jobs' needs, so a newly published advisory can't block a deploy.
+  audit-backend:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v3
+      - name: ⚡ Cache cargo-audit
+        uses: actions/cache@v4
+        id: cache-audit
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-0.22
+      - name: Install cargo-audit
+        if: steps.cache-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --locked --version ^0.22
+      - name: Audit dependencies
+        run: cargo audit
+        working-directory: backend
 
   build-frontend:
     runs-on: ubuntu-22.04
@@ -130,6 +149,12 @@ jobs:
 
   deploy-development:
     if: github.event_name == 'pull_request'
+    # Run dev deploys one at a time. Two at once interleave on the server: one
+    # drops the database while the other is still migrating it, and the
+    # backend can come up on one PR's build against another PR's schema.
+    concurrency:
+      group: deploy-development
+      cancel-in-progress: false
     environment:
       name: development
       url: https://svante3.mit.edu
@@ -161,16 +186,24 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Open PRs can carry migrations that conflict with each other, so
+          # dev's database is rebuilt from this build's migrations each time.
+          # The build's own binary does it, in the image dev's backend runs in.
           script: >
-            systemctl --user stop pod-crm_pod.service &&
+            systemctl --user stop container-crm_backend.service &&
             ln -snf ~/builds/${{ github.event.pull_request.head.sha }} ~/climate-risk-map &&
-            systemctl --user start pod-crm_pod.service
+            podman run --rm -v ~/climate-risk-map/backend:/opt/climate-risk-map/backend:Z --tz=America/New_York --env-file=$HOME/.env --pod=crm_pod --entrypoint /opt/climate-risk-map/backend/climate_risk_map docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e dangerously-reset-database &&
+            systemctl --user start container-crm_backend.service
 
   deploy-production:
     if: github.event_name == 'push'
     environment:
       name: production
       url: https://est.mit.edu
+    # Run production deploys one at a time, so two never migrate at once.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-22.04
     steps:
@@ -199,7 +232,9 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          # The build's own binary migrates, in the image prod's backend runs in.
           script: >
-            systemctl --user stop pod-crm_pod.service &&
+            systemctl --user stop container-crm_backend.service &&
             ln -snf ~/builds/${{ github.sha }} ~/climate-risk-map &&
-            systemctl --user start pod-crm_pod.service
+            podman run --rm -v ~/climate-risk-map/backend:/opt/climate-risk-map/backend:Z --tz=America/New_York --env-file=$HOME/.env --pod=crm_pod --entrypoint /opt/climate-risk-map/backend/climate_risk_map docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e migrate &&
+            systemctl --user start container-crm_backend.service

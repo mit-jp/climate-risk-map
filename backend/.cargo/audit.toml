@@ -1,0 +1,11 @@
+# Advisories `cargo audit` skips, each with why it doesn't apply here.
+# Remove an entry once actix-web ships a release that moves off the crate.
+[advisories]
+ignore = [
+    # cookie 0.16: private-cookie nonces can repeat after a fork. Pulled in by
+    # actix-web 4; the backend sets no cookies and never forks.
+    "RUSTSEC-2026-0594",
+    # h2 0.3: unbounded empty DATA frames. Pulled in by actix-web 4; the
+    # backend serves plain HTTP/1.1 behind Apache, so HTTP/2 is never spoken.
+    "RUSTSEC-2026-0258",
+]

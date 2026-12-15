@@ -1,10 +1,9 @@
 import { useSelector } from 'react-redux'
 import { useParams } from 'react-router-dom'
-import { Region, stateId } from './appSlice'
-import COUNTIES from './Counties'
+import { GeoId, Region } from './appSlice'
+import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapTitle.module.css'
-import { MapVisualization } from './MapVisualization'
-import states from './States'
+import { GeographyType, MapVisualization } from './MapVisualization'
 import { RootState } from './store'
 import TOUR_TARGET from './tour/tourTargets'
 import { Button, Info, Tooltip } from './ui'
@@ -19,12 +18,16 @@ const getTitle = (selectedMaps: MapVisualization[]) => {
     return selectedMaps[0].displayName
 }
 
-const getSubtitle = (countyId: number | undefined, region: Region) => {
+const getSubtitle = (
+    countyId: GeoId | undefined,
+    region: Region,
+    counties: GeoNames | undefined
+) => {
     if (countyId) {
-        const countyName = COUNTIES.get(countyId) || 'Unknown County'
-        const stateIdValue = stateId(countyId)
-        const stateName = stateIdValue ? states.get(stateIdValue) : 'Unknown State'
-        return `${countyName}, ${stateName}`
+        if (!counties) {
+            return '' // names are still loading
+        }
+        return displayName(GeographyType.USACounty, counties.get(countyId)) ?? 'Unknown County'
     }
     return {
         USA: 'United States',
@@ -44,7 +47,8 @@ function MapTitle({ selectedMapVisualizations, isNormalized, showStateLevelWarni
     const countyId = useSelector((state: RootState) => state.app.county)
     const region = useSelector((state: RootState) => state.app.region)
     const { tabId } = useParams()
-    const subtitle = getSubtitle(countyId, region)
+    const counties = useGeoNames(countyId ? GeographyType.USACounty : undefined)
+    const subtitle = getSubtitle(countyId, region, counties)
 
     return (
         <>

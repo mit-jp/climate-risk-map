@@ -220,10 +220,10 @@ export const mapApi = createApi({
                 )
             },
         }),
-        getStatePercentiles: builder.query<Percentiles, PercentileQueryParams>({
+        getPercentilesWithinParent: builder.query<Percentiles, PercentileQueryParams>({
             queryFn: ({ geoId, category, geographyType }) => {
                 const loadingCsv = loadCsv<CountyCsvRow>(
-                    `/api/state_percentile?geo_id=${geoId}&category=${category}&geography_type=${geographyType}`,
+                    `/api/percentile-within-parent?geo_id=${geoId}&category=${category}&geography_type=${geographyType}`,
                     autoType
                 )
                 return loadingCsv.then(transformCountySummary).then(
@@ -473,7 +473,7 @@ export const {
     useGetCountiesQuery,
     useGetStatesQuery,
     useGetPercentilesQuery,
-    useGetStatePercentilesQuery,
+    useGetPercentilesWithinParentQuery,
     useGetSubcategoriesQuery,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
