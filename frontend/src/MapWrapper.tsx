@@ -8,12 +8,13 @@ import DataSourceDescription from './DataSourceDescription'
 import EmptyMap from './EmptyMap'
 import { getLegendFormatter, getUnitString } from './Formatter'
 import FullMap from './FullMap'
+import { useGeoNames } from './GeoNames'
 import Legend from './Legend'
 import { DataQueryParams, useGetDataQuery } from './MapApi'
 import MapControls from './MapControls'
 import MapTitle, { EmptyMapTitle } from './MapTitle'
 import MapTooltip from './MapTooltip'
-import { MapType, MapVisualization, MapVisualizationId } from './MapVisualization'
+import { GeographyType, MapType, MapVisualization, MapVisualizationId } from './MapVisualization'
 import css from './MapWrapper.module.css'
 import Overlays from './Overlays'
 import ProbabilityDensity from './ProbabilityDensity'
@@ -55,6 +56,11 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+const list = (names: string[]) =>
+    names.length < 3
+        ? names.join(' and ')
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -132,6 +138,13 @@ function MapWrapper({
                 : undefined,
         [data, map, maps]
     )
+    const statesWithMismatchedCounties = useMemo(
+        () => [...new Set([...(mismatched ?? [])].map(stateId))],
+        [mismatched]
+    )
+    const states = useGeoNames(
+        statesWithMismatchedCounties.length > 0 ? GeographyType.USAState : undefined
+    )
     const processedData = useMemo(() => {
         const isInZoom = (geoId: number) =>
             !(zoomTo && region === 'USA' && !isStateLevelOnlyData) || stateId(geoId) === zoomTo
@@ -163,13 +176,7 @@ function MapWrapper({
         <>
             <div className={css.map}>
                 {maps.length > 0 ? (
-                    <MapTitle
-                        selectedMapVisualizations={maps}
-                        isNormalized={isNormalized}
-                        statesWithMismatchedCounties={[
-                            ...new Set([...(mismatched ?? [])].map(stateId)),
-                        ]}
-                    />
+                    <MapTitle selectedMapVisualizations={maps} isNormalized={isNormalized} />
                 ) : (
                     <EmptyMapTitle />
                 )}
@@ -261,8 +268,16 @@ function MapWrapper({
                         })()}
                 </svg>
                 {isStateLevelOnlyData && (
-                    <p className={css.stateLevelNote}>
+                    <p className={css.note}>
                         You can&apos;t zoom into a state while state-level data is selected.
+                    </p>
+                )}
+                {states && (
+                    <p className={css.note}>
+                        The counties of{' '}
+                        {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
+                        changed, and this data is from before and after the change. The counties
+                        that changed are left blank.
                     </p>
                 )}
                 {map && (
