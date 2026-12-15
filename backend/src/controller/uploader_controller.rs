@@ -280,6 +280,8 @@ struct UploadForm {
     file: Option<TempFile>,
 }
 
+/// Checks that no dataset has, for one date, counties with contradictory vintages.
+///
 /// Counties change from one Census vintage to the next, so the data of one dataset and date
 /// can't have two counties with contradictory vintages, like one of Connecticut's counties
 /// (until 2021) and one of its planning regions (since 2022). A file may have both for
@@ -288,7 +290,7 @@ struct UploadForm {
 /// # Examples
 ///
 /// ```
-/// # use climate_risk_map::controller::uploader_controller::mixed_county_vintages;
+/// # use climate_risk_map::controller::uploader_controller::check_county_vintages;
 /// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::Vintages}};
 /// # use std::collections::HashSet;
 /// # let county = |id, name: &str, since, until| Vintages { id, name: name.to_string(), since, until };
@@ -307,17 +309,20 @@ struct UploadForm {
 ///
 /// // rejected: no vintage has both Fairfield and Capitol
 /// let data = HashSet::from([row(9001, 2022), row(9110, 2022)]);
-/// assert!(mixed_county_vintages(&data, &vintages).is_some());
+/// assert!(check_county_vintages(&data, &vintages).is_err());
 ///
 /// // accepted: each date has the counties of one vintage
 /// let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
-/// assert!(mixed_county_vintages(&data, &vintages).is_none());
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
 ///
 /// // accepted: the 2019 to 2021 vintages have both Fairfield and Chugach
 /// let data = HashSet::from([row(9001, 2020), row(2063, 2020)]);
-/// assert!(mixed_county_vintages(&data, &vintages).is_none());
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
 /// ```
-pub fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
+pub fn check_county_vintages(
+    data: &HashSet<data::Parsed>,
+    vintages: &[Vintages],
+) -> Result<(), Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
     // for each dataset and date, the county that was replaced first and the newest county
     let mut slices: BTreeMap<(&str, Date, Date), (Option<&Vintages>, Option<&Vintages>)> =
@@ -354,6 +359,7 @@ pub fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]
             }
             _ => None,
         })
+        .map_or(Ok(()), Err)
 }
 
 #[post("/upload")]
@@ -406,9 +412,7 @@ async fn upload(
         .geo_id
         .vintages(metadata.geography_type, &ids)
         .await?;
-    if let Some(error) = mixed_county_vintages(&data, &vintages) {
-        return Err(error);
-    }
+    check_county_vintages(&data, &vintages)?;
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -591,8 +595,8 @@ mod tests {
     fn it_rejects_counties_of_different_vintages_for_the_same_date() {
         let data = HashSet::from([row(9001, 2022), row(9110, 2022), row(25009, 2022)]);
         assert_matches!(
-            mixed_county_vintages(&data, &changed_counties()),
-            Some(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
+            check_county_vintages(&data, &changed_counties()),
+            Err(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
             if dataset == "value1"
             && start_date == date(2022, 1, 1)
             && earlier.id == 9001
