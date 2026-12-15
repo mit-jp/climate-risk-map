@@ -1,6 +1,6 @@
 use super::Table;
 use crate::model::data_source::{self, DataSource};
-use sqlx::postgres::PgQueryResult;
+use sqlx::{postgres::PgQueryResult, PgConnection};
 
 impl<'c> Table<'c, DataSource> {
     pub async fn all(&self) -> Result<Vec<DataSource>, sqlx::Error> {
@@ -34,7 +34,11 @@ impl<'c> Table<'c, DataSource> {
         .await
     }
 
-    pub async fn create(&self, data_source: &data_source::Creator) -> Result<i32, sqlx::Error> {
+    pub async fn create(
+        &self,
+        connection: &mut PgConnection,
+        data_source: &data_source::Creator,
+    ) -> Result<i32, sqlx::Error> {
         sqlx::query!(
             "
             INSERT INTO data_source (name, description, link)
@@ -45,7 +49,7 @@ impl<'c> Table<'c, DataSource> {
             data_source.description,
             data_source.link,
         )
-        .fetch_one(&*self.pool)
+        .fetch_one(connection)
         .await
         .map(|row| row.id)
     }
