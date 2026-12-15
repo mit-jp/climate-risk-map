@@ -9,7 +9,7 @@ import {
 } from '@mui/material'
 import { useDispatch } from 'react-redux'
 import { GeographyType } from '../MapApi'
-import { DataSource, geographyName } from '../MapVisualization'
+import { DataSource } from '../MapVisualization'
 import DatasetEditor from './DatasetEditor'
 import NewSourceInput from './NewSourceInput'
 import { FormData } from './UploadData'
@@ -73,14 +73,11 @@ export default function MetadataForm({
                 onChange={(e) => dispatch(setGeographyType(Number(e.target.value)))}
                 value={geographyType}
             >
-                {geographyTypes.map((type) => {
-                    const name = geographyName(type.id, geographyTypes) ?? type.name
-                    return (
-                        <MenuItem value={type.id} key={type.id}>
-                            {name.charAt(0).toUpperCase() + name.slice(1)}
-                        </MenuItem>
-                    )
-                })}
+                {geographyTypes.map((type) => (
+                    <MenuItem value={type.id} key={type.id}>
+                        {type.name.charAt(0).toUpperCase() + type.name.slice(1)}
+                    </MenuItem>
+                ))}
             </Select>
             <Select
                 required
@@ -178,6 +175,7 @@ export default function MetadataForm({
                     )}
                     deletable={datasets.length > 1}
                     geographyType={geographyType}
+                    geographyTypes={geographyTypes}
                 />
             ))}
 

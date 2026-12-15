@@ -10,7 +10,6 @@ import {
     useGetGeographyTypesQuery,
     useUploadMutation,
 } from '../MapApi'
-import { geographyName } from '../MapVisualization'
 import CsvPreview from './CsvPreview'
 import MetadataForm from './MetadataForm'
 import UploadData, { FormData, uploadDataFromForm } from './UploadData'
@@ -42,6 +41,15 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
 
 const pretty = (any: object): string => JSON.stringify(any, null, 2)
 
+/** Plain English for the database's geography type names */
+const PLAIN_GEOGRAPHY_NAMES: Record<string, string> = {
+    'usa-county': 'US county',
+    country: 'country',
+    'usa-state': 'US state',
+    'usa-city': 'Massachusetts city or town',
+    'world-adm1': 'world state or province',
+}
+
 function Error({
     e,
     geographyTypes,
@@ -51,7 +59,8 @@ function Error({
     geographyTypes?: GeographyType[]
     geographyType?: number
 }) {
-    const uploadGeography = geographyName(geographyType, geographyTypes)
+    const nameOf = (id: number | undefined) => geographyTypes?.find((g) => g.id === id)?.name
+    const uploadGeography = nameOf(geographyType)
     const idName = uploadGeography ? `${uploadGeography} ID` : 'Geo ID'
     const details = (e: UploadError) => {
         switch (e.name) {
@@ -105,7 +114,7 @@ function Error({
             case 'DatasetChosenTwice':
                 return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
             case 'DatasetGeographyTypeMismatch': {
-                const needed = geographyName(e.info.geography_type, geographyTypes)
+                const needed = nameOf(e.info.geography_type)
                 return (
                     <p>
                         {e.info.name} has data by {needed}, but this upload&apos;s geography type is{' '}
@@ -242,7 +251,11 @@ function Uploader() {
     const metadata = useSelector(selectMetadata)
     const [upload, { error, isLoading, isSuccess, isError }] = useUploadMutation()
     const { data: dataSources } = useGetDataSourcesQuery(undefined)
-    const { data: geographyTypes } = useGetGeographyTypesQuery(undefined)
+    const { data: storedGeographyTypes } = useGetGeographyTypesQuery(undefined)
+    const geographyTypes = storedGeographyTypes?.map((type) => ({
+        ...type,
+        name: PLAIN_GEOGRAPHY_NAMES[type.name] ?? type.name,
+    }))
 
     const handleFiles = (files: FileList) => {
         const loadedFile = files[0]

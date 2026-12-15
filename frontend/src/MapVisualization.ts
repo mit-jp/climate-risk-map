@@ -43,29 +43,6 @@ export function isGeographyType(x: number): x is GeographyType {
     return x in GeographyType
 }
 
-const GEOGRAPHY_NAMES: Record<GeographyType, string> = {
-    [GeographyType.USACounty]: 'US county',
-    [GeographyType.World]: 'country',
-    [GeographyType.USAState]: 'US state',
-    [GeographyType.USACity]: 'Massachusetts city or town',
-    [GeographyType.WorldAdm1]: 'world state or province',
-}
-
-/**
- * A geography type's name in plain English, like "US county" for usa-county.
- * Falls back to its database name in `types` for a type without a plain name.
- */
-export function geographyName(
-    id: number | undefined,
-    types: { id: number; name: string }[] = []
-): string | undefined {
-    if (id === undefined) return undefined
-    return (
-        (isGeographyType(id) ? GEOGRAPHY_NAMES[id] : undefined) ??
-        types.find((t) => t.id === id)?.name
-    )
-}
-
 export interface MapVisualizationPatch {
     id: MapVisualizationId
     dataset: number

@@ -10,8 +10,7 @@ import {
     TextField,
 } from '@mui/material'
 import { useDispatch } from 'react-redux'
-import { useGetDatasetsQuery, useGetGeographyTypesQuery } from '../MapApi'
-import { geographyName } from '../MapVisualization'
+import { GeographyType, useGetDatasetsQuery } from '../MapApi'
 import ColumnEditor from './ColumnEditor'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange, setExistingDataset } from './uploaderSlice'
@@ -23,19 +22,20 @@ export default function DatasetEditor({
     possibleColumns,
     deletable,
     geographyType,
+    geographyTypes,
 }: {
     dataset: Dataset
     possibleColumns: string[]
     deletable: boolean
     geographyType: number
+    geographyTypes: GeographyType[]
 }) {
     const dispatch = useDispatch()
     const { data: allDatasets = [] } = useGetDatasetsQuery(undefined)
     const options = allDatasets.filter((d) => d.geography_type === geographyType)
     const existing = allDatasets.find((d) => d.id === dataset.existingId) ?? null
     const wrongGeography = existing !== null && existing.geography_type !== geographyType
-    const { data: geographyTypes = [] } = useGetGeographyTypesQuery(undefined)
-    const neededGeography = geographyName(existing?.geography_type, geographyTypes)
+    const neededGeography = geographyTypes.find((g) => g.id === existing?.geography_type)?.name
 
     return (
         <Card className={css.datasetEditor}>
