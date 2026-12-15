@@ -1,7 +1,7 @@
 use super::Table;
 use crate::controller::data_controller::PercentileInfo;
 use crate::model::data::{self, Creator, Data, Overlap, Simple, SourceAndDate, StoredCounty};
-use sqlx::postgres::PgQueryResult;
+use sqlx::{postgres::PgQueryResult, PgConnection};
 use std::collections::HashSet;
 use time::Date;
 
@@ -339,7 +339,11 @@ impl<'c> Table<'c, Data> {
         .await
     }
 
-    pub async fn insert(&self, data: &HashSet<Creator>) -> Result<PgQueryResult, sqlx::Error> {
+    pub async fn insert(
+        &self,
+        connection: &mut PgConnection,
+        data: &HashSet<Creator>,
+    ) -> Result<PgQueryResult, sqlx::Error> {
         let mut ids: Vec<i64> = Vec::with_capacity(data.len());
         let mut sources: Vec<i32> = Vec::with_capacity(data.len());
         let mut datasets: Vec<i32> = Vec::with_capacity(data.len());
@@ -383,7 +387,7 @@ impl<'c> Table<'c, Data> {
             &values,
             &geography_types
         )
-        .execute(&*self.pool)
+        .execute(connection)
         .await
     }
 

@@ -465,23 +465,14 @@ async fn upload(
 
     let mut stored_counties = Vec::new();
     if let Source::ExistingId(source_id) = metadata.source {
-        // A new source can't have data yet, so only an existing one can overlap.
-        let rows = data
+        // A new source can't have data yet, so only an existing one can contradict the upload.
+        let dates: HashSet<(i32, Date, Date)> = data
             .iter()
             .filter_map(|row| {
-                existing_datasets.get(&row.dataset).map(|dataset| {
-                    data::Creator::new(row, dataset.id, source_id, dataset.geography_type)
-                })
+                existing_datasets
+                    .get(&row.dataset)
+                    .map(|dataset| (dataset.id, row.start_date, row.end_date))
             })
-            .collect();
-        let overlaps = app_state.database.data.overlapping(&rows).await?;
-        if !overlaps.is_empty() {
-            return Err(Error::DataAlreadyExists(overlaps));
-        }
-
-        let dates: HashSet<(i32, Date, Date)> = rows
-            .iter()
-            .map(|row| (row.dataset, row.start_date, row.end_date))
             .collect();
         if !dates.is_empty() {
             stored_counties = app_state
@@ -500,6 +491,10 @@ async fn upload(
         .filter_map(|row| Some((*column_of.get(&row.dataset)?, row)))
         .collect();
     check_county_vintages(&data, &vintages, &stored)?;
+
+    // The new source, the new datasets and the data are saved together or not at all: dropping
+    // the transaction on any early return rolls it back.
+    let mut transaction = app_state.database.data.pool.begin().await?;
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -525,7 +520,7 @@ async fn upload(
             app_state
                 .database
                 .data_source
-                .create(new_data_source)
+                .create(&mut transaction, new_data_source)
                 .await?
         }
     };
@@ -533,7 +528,11 @@ async fn upload(
     let mut column_to_dataset = existing_datasets;
 
     for draft_dataset in &datasets {
-        let created_dataset = app_state.database.dataset.create(draft_dataset).await?;
+        let created_dataset = app_state
+            .database
+            .dataset
+            .create(&mut transaction, draft_dataset)
+            .await?;
         column_to_dataset.insert(draft_dataset.column.clone(), created_dataset.clone());
     }
 
@@ -547,7 +546,23 @@ async fn upload(
         .collect::<Option<HashSet<_>>>()
         .ok_or_else(|| Error::Internal("Could not match datasets to data".to_string()))?;
 
-    let result = app_state.database.data.insert(&data).await?;
+    let result = match app_state
+        .database
+        .data
+        .insert(&mut transaction, &data)
+        .await
+    {
+        // The data table's primary key rejects a row its dataset already has from the same
+        // source, dates and geo id. Only then do we look up which rows those are, to tell the
+        // uploader what to remove.
+        Err(sqlx::Error::Database(error)) if error.constraint() == Some("data_pkey") => {
+            transaction.rollback().await?;
+            let overlaps = app_state.database.data.overlapping(&data).await?;
+            return Err(Error::DataAlreadyExists(overlaps));
+        }
+        result => result?,
+    };
+    transaction.commit().await?;
 
     Ok(format!("inserted {} rows of data", result.rows_affected()))
 }
@@ -1019,6 +1034,98 @@ mod tests {
             (StatusCode::OK, "inserted 1 rows of data")
         );
         assert_eq!(heat_rows(&pool, dataset).await, 1);
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_data_a_dataset_already_has(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let metadata = || {
+            county_upload(
+                source,
+                serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": dataset } }]),
+            )
+        };
+        let csv = "county,year,heat\n25009,2020,4\n25009,2021,5\n25011,2021,6\n";
+        let (status, _) = call_upload(&pool, metadata(), csv).await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, body) = call_upload(&pool, metadata(), csv).await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "name": "DataAlreadyExists", "info": [
+                { "dataset_name": "Heat", "start_date": "2020-01-01", "end_date": "2020-12-31", "rows": 1 },
+                { "dataset_name": "Heat", "start_date": "2021-01-01", "end_date": "2021-12-31", "rows": 2 },
+            ] })
+        );
+        assert_eq!(heat_rows(&pool, dataset).await, 3);
+    }
+
+    async fn sources_and_datasets(pool: &PgPool) -> (i64, i64) {
+        sqlx::query_as("SELECT (SELECT COUNT(*) FROM data_source), (SELECT COUNT(*) FROM dataset)")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn it_leaves_no_new_dataset_behind_when_the_data_is_rejected(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let mut metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "dataset": { "ExistingId": dataset } }]),
+        );
+        let (status, _) =
+            call_upload(&pool, metadata.clone(), "county,year,heat\n25009,2020,4\n").await;
+        assert_eq!(status, StatusCode::OK);
+        let before = sources_and_datasets(&pool).await;
+
+        // The frost column makes a new dataset, and the heat column repeats a saved row
+        metadata["datasets"] = serde_json::json!([
+            { "column": "heat", "dataset": { "ExistingId": dataset } },
+            { "column": "frost", "dataset": { "New": {
+                "name": "Frost", "description": "test", "units": "days"
+            } } },
+        ]);
+        let csv = "county,year,heat,frost\n25009,2020,4,7\n";
+        let (status, body) = call_upload(&pool, metadata, csv).await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["name"], "DataAlreadyExists");
+        assert_eq!(sources_and_datasets(&pool).await, before);
+        assert_eq!(heat_rows(&pool, dataset).await, 1);
+    }
+
+    #[sqlx::test]
+    async fn it_leaves_no_new_source_behind_when_a_later_write_fails(pool: PgPool) {
+        let before = sources_and_datasets(&pool).await;
+        // Two columns make datasets of the same name, so the database rejects the second one
+        // after the upload has created the source and the first dataset.
+        let metadata = serde_json::json!({
+            "id_column": "county",
+            "start_date_column": "year",
+            "geography_type": 1,
+            "source": { "New": {
+                "name": "NOAA", "description": "test", "link": "https://example.com"
+            } },
+            "datasets": [
+                { "column": "frost", "dataset": { "New": {
+                    "name": "Frost", "description": "test", "units": "days"
+                } } },
+                { "column": "frost2", "dataset": { "New": {
+                    "name": "Frost", "description": "test", "units": "days"
+                } } },
+            ],
+        });
+
+        let csv = "county,year,frost,frost2\n25009,2020,7,8\n";
+        let (status, body) = call_upload(&pool, metadata, csv).await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(body.contains("dataset_name_key"), "{body}");
+        assert_eq!(sources_and_datasets(&pool).await, before);
     }
 
     #[sqlx::test]
