@@ -16,8 +16,7 @@ type Props = {
 
 function MapTooltip({ data, mapRef, selectedMap, isNormalized }: Props) {
     const [hover, setHover] = useState<TooltipHover>()
-    const geographyType = selectedMap?.geography_type
-    const names = useGeoNames(geographyType)
+    const names = useGeoNames(selectedMap?.geography_type)
 
     useEffect(() => {
         const element = mapRef.current
