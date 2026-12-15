@@ -1,7 +1,5 @@
 import { geoPath } from 'd3'
 import type { Feature, GeoJsonProperties, Geometry, Position } from 'geojson'
-import type { GeometryCollection } from 'topojson-specification'
-import { TopoJson } from './TopoJson'
 
 export type Bounds = [[number, number], [number, number]]
 
@@ -16,19 +14,6 @@ const path = geoPath()
 
 const countryOf = (properties: GeoJsonProperties): number | undefined =>
     typeof properties?.country === 'number' ? properties.country : undefined
-
-const countries = new WeakMap<TopoJson, Map<number, number | undefined>>()
-
-/** The id of an ADM1 region's country, read from adm1-topo.json, or undefined if it has none. */
-export const adm1Country = (topoJson: TopoJson, regionId: number): number | undefined => {
-    let byRegion = countries.get(topoJson)
-    if (!byRegion) {
-        const { geometries } = topoJson.objects.regions as GeometryCollection<GeoJsonProperties>
-        byRegion = new Map(geometries.map((g) => [Number(g.id), countryOf(g.properties ?? null)]))
-        countries.set(topoJson, byRegion)
-    }
-    return byRegion.get(regionId)
-}
 
 type Polygon = { regionId: number; bounds: Bounds; area: number }
 
