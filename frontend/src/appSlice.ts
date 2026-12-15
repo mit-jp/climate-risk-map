@@ -1,9 +1,10 @@
-import { createSelector, createSlice, PayloadAction } from '@reduxjs/toolkit'
+import { createSelector, createSlice, original, PayloadAction } from '@reduxjs/toolkit'
 import { geoPath } from 'd3'
 import type { Feature, GeoJsonProperties, Geometry } from 'geojson'
 import { Interval } from 'luxon'
 import { feature } from 'topojson-client'
 import type { GeometryCollection } from 'topojson-specification'
+import { adm1Country, adm1ZoomBounds, Bounds } from './Adm1Zoom'
 import { MapSelection } from './DataSelector'
 import { mapApi, Tab, TabId } from './MapApi'
 import {
@@ -202,8 +203,21 @@ export const appSlice = createSlice({
                             : payload
                     break
                 }
-                case 'EssexMassachusetts':
                 case 'WorldAdm1': {
+                    // Zoom to the clicked region's country. Zoom out if a region of the country
+                    // zoomed to is clicked, or if the "Zoom Out" button is clicked.
+                    const topoJson = state.map && original(state.map)?.topoJson
+                    const sameCountry =
+                        topoJson !== undefined &&
+                        state.zoomTo !== undefined &&
+                        (state.zoomTo === payload ||
+                            (adm1Country(topoJson, payload) !== undefined &&
+                                adm1Country(topoJson, payload) ===
+                                    adm1Country(topoJson, state.zoomTo)))
+                    state.zoomTo = sameCountry || payload === ZOOM_OUT_BUTTON ? undefined : payload
+                    break
+                }
+                case 'EssexMassachusetts': {
                     // Don't zoom in or out.
                     break
                 }
@@ -304,7 +318,13 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
     const idLength = { USA: 2, World: 3, EssexMassachusetts: 10, WorldAdm1: 1 }[map.region]
     const zoomToId = String(zoomTo).padStart(idLength, '0')
 
-    const bounds = geoPath().bounds(features[zoomToId])
+    const bounds =
+        map.region === 'WorldAdm1'
+            ? adm1ZoomBounds(Object.values(features), zoomTo)
+            : (geoPath().bounds(features[zoomToId]) as Bounds)
+    if (!bounds) {
+        return undefined
+    }
     const dx = bounds[1][0] - bounds[0][0]
     const dy = bounds[1][1] - bounds[0][1]
     const x = (bounds[0][0] + bounds[1][0]) / 2
