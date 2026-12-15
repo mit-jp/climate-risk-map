@@ -31,7 +31,10 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
             (metadata.source.description.length > 0 &&
                 metadata.source.link.length > 0 &&
                 metadata.source.name.length > 0)) &&
-        metadata.datasets.every((d) => d.name.length > 0 && validColumns.includes(d.column))
+        metadata.datasets.every(
+            (d) =>
+                (d.existingId !== undefined || d.name.length > 0) && validColumns.includes(d.column)
+        )
     )
 }
 
@@ -90,6 +93,36 @@ function Error({
                             {e.info.map((dataset) => (
                                 <li key={`${dataset.short_name} ${dataset.name}`}>
                                     name: {dataset.name}, short_name: {dataset.short_name}
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )
+            case 'DatasetsNotFound':
+                return <p>These datasets no longer exist: {e.info.join(', ')}</p>
+            case 'DatasetChosenTwice':
+                return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
+            case 'DatasetGeographyTypeMismatch':
+                return (
+                    <p>
+                        {e.info.name} has a different geography type than this upload. Pick the
+                        geography type it uses.
+                    </p>
+                )
+            case 'DataAlreadyExists':
+                return (
+                    <>
+                        <p>
+                            Some of this data is already in its dataset from the same source. Remove
+                            those rows from the csv, or choose another source:
+                        </p>
+                        <ul>
+                            {e.info.map((overlap) => (
+                                <li
+                                    key={`${overlap.dataset_name} ${overlap.start_date} ${overlap.end_date}`}
+                                >
+                                    {overlap.dataset_name}, {overlap.start_date} to{' '}
+                                    {overlap.end_date}: {overlap.rows} rows
                                 </li>
                             ))}
                         </ul>

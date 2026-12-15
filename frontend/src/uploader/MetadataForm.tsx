@@ -174,6 +174,7 @@ export default function MetadataForm({
                         dataset.id
                     )}
                     deletable={datasets.length > 1}
+                    geographyType={geographyType}
                 />
             ))}
 

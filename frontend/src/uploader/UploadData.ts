@@ -22,6 +22,7 @@ export default interface UploadData {
     readonly end_date_column: string | null
     readonly source: { ExistingId: number } | { New: NewSource }
     readonly datasets: NewDataset[]
+    readonly existing_datasets: { column: string; id: number }[]
 }
 
 export interface FormData {
@@ -45,11 +46,16 @@ export const uploadDataFromForm = (formData: FormData, file: File): UploadData =
         end_date_column: endDateColumn || null,
         geography_type: geographyType,
         source: 'id' in source ? { ExistingId: source.id } : { New: source },
-        datasets: datasets.map(({ name, units, description, column }) => ({
-            name,
-            units,
-            description,
-            column,
-        })),
+        datasets: datasets
+            .filter((d) => d.existingId === undefined)
+            .map(({ name, units, description, column }) => ({
+                name,
+                units,
+                description,
+                column,
+            })),
+        existing_datasets: datasets.flatMap(({ column, existingId }) =>
+            existingId === undefined ? [] : [{ column, id: existingId }]
+        ),
     }
 }

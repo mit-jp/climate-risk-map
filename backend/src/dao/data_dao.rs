@@ -1,6 +1,6 @@
 use super::Table;
 use crate::controller::data_controller::PercentileInfo;
-use crate::model::data::{self, Creator, Data, Simple, SourceAndDate};
+use crate::model::data::{self, Creator, Data, Overlap, Simple, SourceAndDate};
 use sqlx::postgres::PgQueryResult;
 use std::collections::HashSet;
 use time::Date;
@@ -384,6 +384,44 @@ impl<'c> Table<'c, Data> {
             &geography_types
         )
         .execute(&*self.pool)
+        .await
+    }
+
+    /// Finds the rows of `data` that already exist, by dataset, source, dates and geo id
+    pub async fn overlapping(&self, data: &HashSet<Creator>) -> Result<Vec<Overlap>, sqlx::Error> {
+        let mut ids: Vec<i64> = Vec::with_capacity(data.len());
+        let mut sources: Vec<i32> = Vec::with_capacity(data.len());
+        let mut datasets: Vec<i32> = Vec::with_capacity(data.len());
+        let mut start_dates: Vec<Date> = Vec::with_capacity(data.len());
+        let mut end_dates: Vec<Date> = Vec::with_capacity(data.len());
+
+        data.iter().for_each(|row| {
+            ids.push(row.id);
+            sources.push(row.source);
+            datasets.push(row.dataset);
+            start_dates.push(row.start_date);
+            end_dates.push(row.end_date);
+        });
+
+        sqlx::query_as!(
+            Overlap,
+            r#"
+            SELECT dataset.name AS dataset_name, data.start_date, data.end_date, count(*) AS "rows!"
+            FROM data
+            JOIN UNNEST ($1::bigint[], $2::int[], $3::int[], $4::date[], $5::date[])
+                AS new (id, source, dataset, start_date, end_date)
+                USING (id, source, dataset, start_date, end_date)
+            JOIN dataset ON dataset.id = data.dataset
+            GROUP BY dataset.name, data.start_date, data.end_date
+            ORDER BY dataset.name, data.start_date, data.end_date
+            "#,
+            &ids,
+            &sources,
+            &datasets,
+            &start_dates,
+            &end_dates,
+        )
+        .fetch_all(&*self.pool)
         .await
     }
 

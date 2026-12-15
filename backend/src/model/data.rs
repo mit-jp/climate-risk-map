@@ -110,6 +110,15 @@ impl Hash for Parsed {
     }
 }
 
+/// Rows an upload would add that a dataset already has, grouped by dataset and dates
+#[derive(Debug, FromRow, Serialize)]
+pub struct Overlap {
+    pub dataset_name: String,
+    pub start_date: Date,
+    pub end_date: Date,
+    pub rows: i64,
+}
+
 #[derive(FromRow, Deserialize, Serialize)]
 pub struct Simple {
     pub id: i64,

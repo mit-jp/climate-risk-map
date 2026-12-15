@@ -75,6 +75,14 @@ pub enum Error {
     DataNonNumeric,
     #[display(fmt = "Duplicate datasets: {_0:#?}")]
     DuplicateDatasets(Vec<Dataset>),
+    #[display(fmt = "Datasets not found: {_0:?}")]
+    DatasetsNotFound(Vec<i32>),
+    #[display(fmt = "More than one column adds data to dataset {}", "_0.name")]
+    DatasetChosenTwice(Dataset),
+    #[display(fmt = "Dataset {} has a different geography type", "_0.name")]
+    DatasetGeographyTypeMismatch(Dataset),
+    #[display(fmt = "Some of this data already exists: {_0:#?}")]
+    DataAlreadyExists(Vec<data::Overlap>),
     DuplicateDataSource(DataSource),
     DataSourceIncomplete,
     DataSourceLinkInvalid(String),
@@ -227,12 +235,12 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
             });
         }
 
-        for dataset in &metadata.datasets {
-            let value = match record.get(&dataset.column) {
+        for column in metadata.data_columns() {
+            let value = match record.get(column) {
                 None => {
                     return Err(Error::MissingColumn {
                         record,
-                        column: dataset.column.clone(),
+                        column: column.clone(),
                         row: i,
                     })
                 }
@@ -245,7 +253,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                 let parsed_data = data::Parsed {
                     start_date,
                     end_date,
-                    dataset: dataset.column.clone(),
+                    dataset: column.clone(),
                     id,
                     value,
                 };
@@ -256,7 +264,7 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
                         parsed_data: data::Parsed {
                             start_date,
                             end_date,
-                            dataset: dataset.column.clone(),
+                            dataset: column.clone(),
                             id,
                             value,
                         },
@@ -362,6 +370,49 @@ pub fn check_county_vintages(
     Ok(())
 }
 
+/// Looks up the datasets the upload adds data to, keyed by csv column, and
+/// checks that each exists, is chosen once, and matches the upload's geography type.
+async fn find_existing_datasets(
+    metadata: &UploadMetadata,
+    app_state: &AppState<'_>,
+) -> Result<HashMap<String, Dataset>, Error> {
+    if metadata.existing_datasets.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<i32> = metadata.existing_datasets.iter().map(|d| d.id).collect();
+    let found: HashMap<i32, Dataset> = app_state
+        .database
+        .dataset
+        .by_ids(&ids)
+        .await?
+        .into_iter()
+        .map(|d| (d.id, d))
+        .collect();
+
+    let missing: Vec<i32> = ids
+        .iter()
+        .filter(|id| !found.contains_key(id))
+        .copied()
+        .collect();
+    if !missing.is_empty() {
+        return Err(Error::DatasetsNotFound(missing));
+    }
+
+    let mut by_column = HashMap::new();
+    let mut seen = HashSet::new();
+    for existing in &metadata.existing_datasets {
+        let dataset = &found[&existing.id];
+        if !seen.insert(existing.id) {
+            return Err(Error::DatasetChosenTwice(dataset.clone()));
+        }
+        if dataset.geography_type != metadata.geography_type {
+            return Err(Error::DatasetGeographyTypeMismatch(dataset.clone()));
+        }
+        by_column.insert(existing.column.clone(), dataset.clone());
+    }
+    Ok(by_column)
+}
+
 #[post("/upload")]
 async fn upload(
     MultipartForm(form): MultipartForm<UploadForm>,
@@ -392,6 +443,8 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
+    let existing_datasets = find_existing_datasets(&metadata, &app_state).await?;
+
     let geo_ids: HashSet<GeoId> = data
         .iter()
         .map(|row| GeoId {
@@ -413,6 +466,22 @@ async fn upload(
         .counties_with_vintages(metadata.geography_type, &ids)
         .await?;
     check_county_vintages(&data, &vintages)?;
+
+    if let Source::ExistingId(source_id) = metadata.source {
+        // A new source can't have data yet, so only an existing one can overlap.
+        let rows = data
+            .iter()
+            .filter_map(|row| {
+                existing_datasets.get(&row.dataset).map(|dataset| {
+                    data::Creator::new(row, dataset.id, source_id, dataset.geography_type)
+                })
+            })
+            .collect();
+        let overlaps = app_state.database.data.overlapping(&rows).await?;
+        if !overlaps.is_empty() {
+            return Err(Error::DataAlreadyExists(overlaps));
+        }
+    }
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -443,7 +512,7 @@ async fn upload(
         }
     };
 
-    let mut column_to_dataset: HashMap<String, Dataset> = HashMap::new();
+    let mut column_to_dataset = existing_datasets;
 
     for draft_dataset in &datasets {
         let created_dataset = app_state.database.dataset.create(draft_dataset).await?;
@@ -469,7 +538,7 @@ async fn upload(
 mod tests {
 
     use super::*;
-    use crate::model::data_source;
+    use crate::model::{data_source, upload_metadata::ExistingDataset};
     use assert_matches::assert_matches;
 
     fn metadata() -> UploadMetadata {
@@ -497,6 +566,7 @@ mod tests {
             start_date_column: "date".to_string(),
             end_date_column: None,
             geography_type: 1,
+            existing_datasets: vec![],
         }
     }
 
@@ -716,6 +786,20 @@ mod tests {
             parsed("value2", 3, 23.0, date(2020, 6, 1), date(2020, 8, 31)),
         ]);
         assert_eq!(expected, received);
+    }
+
+    #[test]
+    fn it_reads_columns_for_existing_datasets() {
+        let mut metadata = metadata();
+        let value2 = metadata.datasets.pop().unwrap();
+        metadata.existing_datasets = vec![ExistingDataset {
+            column: value2.column,
+            id: 7,
+        }];
+        let file = File::open("src/controller/test_data/valid_data.csv").unwrap();
+        let received = parse_csv(&file, &metadata).unwrap();
+        assert_eq!(received.len(), 6);
+        assert_eq!(received.iter().filter(|d| d.dataset == "value2").count(), 3);
     }
 
     #[test]
