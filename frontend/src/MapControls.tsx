@@ -20,7 +20,7 @@ import { Fragment, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useParams } from 'react-router-dom'
 import { getLegendTitle } from './FullMap'
-import { displayName, GeoNames, nameColumns, nameValues, useGeoNames } from './GeoNames'
+import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
 import { GeographyType, MapVisualization } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
@@ -152,26 +152,41 @@ type Props = {
     maps: MapVisualization[]
 }
 
+/**
+ * The CSV column that names each geography type, and its parent's column for types whose parent
+ * is named too. Cities have a parent (their county), but the city map covers a single county.
+ */
+const NAME_COLUMNS: Record<GeographyType, { column: string; parentColumn?: string }> = {
+    [GeographyType.USACounty]: { column: 'county', parentColumn: 'state' },
+    [GeographyType.World]: { column: 'nation' },
+    [GeographyType.USAState]: { column: 'state' },
+    [GeographyType.USACity]: { column: 'city' },
+}
+
 /** The map's data as CSV, sorted by id, with columns naming each geography and its parent. */
 export const dataToCsv = (
     geographyType: GeographyType,
     data: Map<GeoId, number>,
     names: GeoNames | undefined
-): string =>
-    csvFormat(
+): string => {
+    const { column, parentColumn } = NAME_COLUMNS[geographyType]
+    return csvFormat(
         data
             .sortBy((_, id) => id)
-            .map(
-                (value, id): Record<string, string | number | undefined> => ({
+            .map((value, id): Record<string, string | number | undefined> => {
+                const geoName = names?.get(id)
+                return {
                     id,
-                    ...nameValues(geographyType, names?.get(id)),
+                    ...(parentColumn && { [parentColumn]: geoName?.parentName }),
+                    [column]: geoName?.name,
                     value,
-                })
-            )
+                }
+            })
             .valueSeq()
             .toArray(),
-        ['id', ...nameColumns(geographyType), 'value']
+        ['id', ...(parentColumn ? [parentColumn, column] : [column]), 'value']
     )
+}
 
 function MapControls({ data, isNormalized, maps }: Props) {
     const dispatch = useDispatch()
