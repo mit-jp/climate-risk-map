@@ -39,6 +39,7 @@ const getSubtitle = (
 type Props = {
     selectedMapVisualizations: MapVisualization[]
     isNormalized: boolean
+    statesWithMismatchedCounties: GeoId[]
 }
 
 const BigTooltip = styled(({ className, ...props }: TooltipProps) => (
@@ -53,12 +54,24 @@ const BigTooltip = styled(({ className, ...props }: TooltipProps) => (
     },
 }))
 
-function MapTitle({ selectedMapVisualizations, isNormalized }: Props) {
+const list = (names: string[]) =>
+    names.length < 3
+        ? names.join(' and ')
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+function MapTitle({
+    selectedMapVisualizations,
+    isNormalized,
+    statesWithMismatchedCounties,
+}: Props) {
     const zoomTo = useSelector((state: RootState) => state.app.zoomTo)
     const dispatch = useDispatch()
     const countyId = useSelector((state: RootState) => state.app.county)
     const region = useSelector((state: RootState) => state.app.region)
     const counties = useGeoNames(countyId ? GeographyType.USACounty : undefined)
+    const states = useGeoNames(
+        statesWithMismatchedCounties.length > 0 ? GeographyType.USAState : undefined
+    )
 
     return (
         <div className={css.mapTitleContainer}>
@@ -91,6 +104,17 @@ function MapTitle({ selectedMapVisualizations, isNormalized }: Props) {
                 )}
             </h3>
             <p id={css.mapSubtitle}>{getSubtitle(countyId, region, counties)}</p>
+            {states && (
+                <div className={css.warning}>
+                    <h3>Some counties can&apos;t be combined</h3>
+                    <p>
+                        The counties of{' '}
+                        {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
+                        changed, and this data is from before and after the change. <br />
+                        The counties that changed are left blank.
+                    </p>
+                </div>
+            )}
         </div>
     )
 }
