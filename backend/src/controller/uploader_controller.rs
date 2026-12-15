@@ -140,25 +140,17 @@ fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
 }
 
-fn get_column<'a>(
-    record: &'a HashMap<String, String>,
-    column: &str,
-    row: usize,
-) -> Result<&'a String, Error> {
-    record.get(column).ok_or_else(|| Error::MissingColumn {
-        record: record.clone(),
-        column: column.to_string(),
-        row,
-    })
-}
-
 fn parse_date_column(
     record: &HashMap<String, String>,
     column: &str,
     bound: Bound,
     row: usize,
 ) -> Result<NaiveDate, Error> {
-    let value = get_column(record, column, row)?;
+    let value = record.get(column).ok_or_else(|| Error::MissingColumn {
+        record: record.clone(),
+        column: column.to_string(),
+        row,
+    })?;
     parse_date(value, bound).ok_or_else(|| Error::InvalidDate {
         column: column.to_string(),
         value: value.to_string(),
