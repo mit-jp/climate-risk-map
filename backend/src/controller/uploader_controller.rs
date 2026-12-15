@@ -324,42 +324,41 @@ pub fn check_county_vintages(
     vintages: &[Vintages],
 ) -> Result<(), Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
-    // for each dataset and date, the county that was replaced first and the newest county
-    let mut slices: BTreeMap<(&str, Date, Date), (Option<&Vintages>, Option<&Vintages>)> =
-        BTreeMap::new();
+
+    // Group the counties that changed by the dataset and date they have data for
+    let mut groups: BTreeMap<(&str, Date, Date), Vec<&Vintages>> = BTreeMap::new();
     for row in data {
-        let Some(&county) = vintages.get(&row.id) else {
-            continue;
-        };
-        let (earliest, latest) = slices
-            .entry((&row.dataset, row.start_date, row.end_date))
-            .or_default();
-        if county.until.is_some()
-            && earliest.map_or(true, |e| (county.until, county.id) < (e.until, e.id))
-        {
-            *earliest = Some(county);
-        }
-        if county.since.is_some()
-            && latest.map_or(true, |l| (county.since, county.id) > (l.since, l.id))
-        {
-            *latest = Some(county);
+        if let Some(&county) = vintages.get(&row.id) {
+            groups
+                .entry((&row.dataset, row.start_date, row.end_date))
+                .or_default()
+                .push(county);
         }
     }
-    slices
-        .into_iter()
-        .find_map(|((dataset, start_date, end_date), slice)| match slice {
-            (Some(earlier), Some(later)) if earlier.until < later.since => {
-                Some(Error::MixedCountyVintages {
+
+    // A group's vintages contradict if one of its counties ended before another began
+    for ((dataset, start_date, end_date), counties) in groups {
+        let ended_first = counties
+            .iter()
+            .filter(|county| county.until.is_some())
+            .min_by_key(|county| (county.until, county.id));
+        let began_last = counties
+            .iter()
+            .filter(|county| county.since.is_some())
+            .max_by_key(|county| (county.since, county.id));
+        if let (Some(&earlier), Some(&later)) = (ended_first, began_last) {
+            if earlier.until < later.since {
+                return Err(Error::MixedCountyVintages {
                     dataset: dataset.to_string(),
                     start_date,
                     end_date,
                     earlier: earlier.clone(),
                     later: later.clone(),
-                })
+                });
             }
-            _ => None,
-        })
-        .map_or(Ok(()), Err)
+        }
+    }
+    Ok(())
 }
 
 #[post("/upload")]
