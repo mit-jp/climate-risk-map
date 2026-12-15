@@ -612,8 +612,12 @@ async fn upload(
 mod tests {
 
     use super::*;
+    use crate::dao::Database;
     use crate::model::{data_source, upload_metadata::ExistingDataset};
+    use actix_web::{test as actix_test, App};
     use assert_matches::assert_matches;
+    use sqlx::PgPool;
+    use std::sync::{Arc, Mutex};
 
     fn metadata() -> UploadMetadata {
         UploadMetadata {
@@ -1010,5 +1014,150 @@ mod tests {
             expected, received,
             "\nexpected: {expected:#?}\nreceived: {received:#?}\n",
         );
+    }
+
+    /// A source and a county dataset named Heat for uploads to add to
+    async fn seed(pool: &PgPool) -> (i32, i32) {
+        let source = sqlx::query_scalar!(
+            "INSERT INTO data_source (name, description, link)
+             VALUES ('NOAA', 'test', 'https://example.com') RETURNING id"
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let dataset = sqlx::query_scalar!(
+            "INSERT INTO dataset (short_name, name, description, units, geography_type)
+             VALUES ('heat', 'Heat', 'test', 'days', 1) RETURNING id"
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (source, dataset)
+    }
+
+    /// Uploads a csv through the handler and returns the status and the json or text it answers
+    async fn call_upload(
+        pool: &PgPool,
+        metadata: serde_json::Value,
+        csv: &str,
+    ) -> (StatusCode, String) {
+        let app_state = web::Data::new(AppState {
+            connections: Mutex::new(0),
+            database: Arc::new(Database::from_pool(pool.clone())),
+        });
+        let app =
+            actix_test::init_service(App::new().app_data(app_state).configure(init_editor)).await;
+        let body = format!(
+            "--boundary\r\n\
+             Content-Disposition: form-data; name=\"metadata\"\r\n\r\n\
+             {metadata}\r\n\
+             --boundary\r\n\
+             Content-Disposition: form-data; name=\"file\"; filename=\"data.csv\"\r\n\
+             Content-Type: text/csv\r\n\r\n\
+             {csv}\r\n\
+             --boundary--\r\n"
+        );
+        let request = actix_test::TestRequest::post()
+            .uri("/upload")
+            .insert_header(("content-type", "multipart/form-data; boundary=boundary"))
+            .set_payload(body)
+            .to_request();
+        let response = actix_test::call_service(&app, request).await;
+        let status = response.status();
+        let body = String::from_utf8(actix_test::read_body(response).await.to_vec()).unwrap();
+        (status, body)
+    }
+
+    fn county_upload(source: i32, existing_datasets: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "id_column": "county",
+            "start_date_column": "year",
+            "geography_type": 1,
+            "source": { "ExistingId": source },
+            "datasets": [],
+            "existing_datasets": existing_datasets,
+        })
+    }
+
+    async fn heat_rows(pool: &PgPool, dataset: i32) -> i64 {
+        sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "count!" FROM data WHERE dataset = $1"#,
+            dataset
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn it_adds_data_to_an_existing_dataset(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "id": dataset }]),
+        );
+
+        let (status, body) = call_upload(&pool, metadata, "county,year,heat\n25009,2020,4\n").await;
+
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "inserted 1 rows of data")
+        );
+        assert_eq!(heat_rows(&pool, dataset).await, 1);
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_that_does_not_exist(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let missing = dataset + 1;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "id": missing }]),
+        );
+
+        let (status, body) = call_upload(&pool, metadata, "county,year,heat\n25009,2020,4\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "name": "DatasetsNotFound", "info": [missing] })
+        );
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_chosen_for_two_columns(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "id": dataset }, { "column": "heat2", "id": dataset }]),
+        );
+
+        let (status, body) =
+            call_upload(&pool, metadata, "county,year,heat,heat2\n25009,2020,4,5\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["name"], "DatasetChosenTwice");
+        assert_eq!(error["info"]["id"], dataset);
+        assert_eq!(heat_rows(&pool, dataset).await, 0);
+    }
+
+    #[sqlx::test]
+    async fn it_rejects_a_dataset_of_another_geography_type(pool: PgPool) {
+        let (source, dataset) = seed(&pool).await;
+        let mut metadata = county_upload(
+            source,
+            serde_json::json!([{ "column": "heat", "id": dataset }]),
+        );
+        metadata["id_column"] = "state".into();
+        metadata["geography_type"] = 3.into();
+
+        let (status, body) = call_upload(&pool, metadata, "state,year,heat\n25,2020,4\n").await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let error: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["name"], "DatasetGeographyTypeMismatch");
+        assert_eq!(error["info"]["id"], dataset);
+        assert_eq!(heat_rows(&pool, dataset).await, 0);
     }
 }
