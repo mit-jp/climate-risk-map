@@ -24,6 +24,9 @@ impl<'c> Table<'c, GeoId> {
     pub async fn names(&self, geography_type: i32) -> Result<Vec<geo_id::GeoName>, sqlx::Error> {
         sqlx::query_as!(
             geo_id::GeoName,
+            // "parent_name?" forces the column to be nullable. sqlx infers it as NOT NULL, missing the
+            // LEFT JOIN, and that compiles fine: names of geographies without a parent (nations)
+            // would then fail at runtime. https://github.com/transact-rs/sqlx/issues/367
             r#"
             SELECT geo_id.id, geo_id.name, parent.name AS "parent_name?"
             FROM geo_id
