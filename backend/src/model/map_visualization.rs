@@ -2,11 +2,11 @@ use super::color_palette::ColorPalette;
 use super::data::SourceAndDate;
 use super::data_source;
 use super::scale_type;
-use chrono::NaiveDate;
 use derive_more::Display;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::collections::HashMap;
+use time::Date;
 
 #[derive(Debug, Display)]
 pub struct Error {
@@ -37,8 +37,8 @@ pub struct Patch {
     pub invert_normalized: bool,
     pub scale_type: i32,
     pub show_pdf: bool,
-    pub default_start_date: Option<NaiveDate>,
-    pub default_end_date: Option<NaiveDate>,
+    pub default_start_date: Option<Date>,
+    pub default_end_date: Option<Date>,
     pub default_source: Option<i32>,
     pub formatter_type: i32,
     pub legend_formatter_type: Option<i32>,
@@ -94,8 +94,8 @@ pub struct JsonPatch {
     pub color_domain: Vec<f64>,
     pub show_pdf: bool,
     pub pdf_domain: Vec<f64>,
-    pub default_start_date: Option<NaiveDate>,
-    pub default_end_date: Option<NaiveDate>,
+    pub default_start_date: Option<Date>,
+    pub default_end_date: Option<Date>,
     pub default_source: Option<i32>,
     pub formatter_type: i32,
     pub legend_formatter_type: Option<i32>,
@@ -128,8 +128,8 @@ pub struct MapVisualization {
     pub legend_formatter_type: Option<i32>,
     pub legend_decimals: Option<i16>,
     pub show_pdf: bool,
-    pub default_start_date: Option<NaiveDate>,
-    pub default_end_date: Option<NaiveDate>,
+    pub default_start_date: Option<Date>,
+    pub default_end_date: Option<Date>,
     pub default_source: Option<i32>,
     pub order: i16,
     pub color_domain: Vec<f64>,
@@ -238,8 +238,8 @@ impl Json {
 
 #[derive(FromRow, Deserialize, Serialize, PartialEq, Debug)]
 pub struct DateRange {
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 impl DateRange {
@@ -301,13 +301,13 @@ mod tests {
                 .iter()
                 .map(|&source| SourceAndDate {
                     source,
-                    start_date: NaiveDate::from_ymd_opt(
+                    start_date: crate::date::from_ymd(
                         2019,
                         source.try_into().unwrap(),
                         source.try_into().unwrap(),
                     )
                     .unwrap(),
-                    end_date: NaiveDate::from_ymd_opt(
+                    end_date: crate::date::from_ymd(
                         2020,
                         source.try_into().unwrap(),
                         source.try_into().unwrap(),
@@ -354,8 +354,8 @@ mod tests {
         let (map_visualization, source_and_dates, data_sources) = get_models(vec![1, 2, 3]);
         let map_visualization = MapVisualization {
             default_source: Some(4),
-            default_end_date: NaiveDate::from_ymd_opt(2020, 4, 4),
-            default_start_date: NaiveDate::from_ymd_opt(2019, 4, 4),
+            default_end_date: crate::date::from_ymd(2020, 4, 4),
+            default_start_date: crate::date::from_ymd(2019, 4, 4),
             ..map_visualization
         };
         let result = Json::new(map_visualization, source_and_dates, data_sources);
@@ -364,8 +364,8 @@ mod tests {
         assert_eq!(
             result.default_date_range,
             Some(DateRange {
-                start_date: NaiveDate::from_ymd_opt(2019, 4, 4).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 4, 4).unwrap(),
+                start_date: crate::date::from_ymd(2019, 4, 4).unwrap(),
+                end_date: crate::date::from_ymd(2020, 4, 4).unwrap(),
             })
         )
     }
