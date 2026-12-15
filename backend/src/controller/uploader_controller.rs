@@ -11,7 +11,7 @@ use actix_web::{
     http::{StatusCode, Uri},
     post, web, HttpResponse,
 };
-use chrono::{DateTime, FixedOffset, Months, NaiveDate, NaiveDateTime};
+use chrono::{Months, NaiveDate};
 use derive_more::Display;
 use serde::Serialize;
 use std::{
@@ -113,11 +113,10 @@ fn all_digits(s: &str, len: usize) -> bool {
     s.len() == len && s.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Parses a year ("2021"), a month ("2021-03"), an ISO 8601 date
-/// ("2021-03-15") or an ISO 8601 date-time ("2021-03-15T12:00:00", optionally
-/// with an offset like "Z" or "-05:00"). A year or month means its first day
-/// as a start date and its last day as an end date. A date-time keeps only
-/// its date, as written, since the data table stores dates.
+/// Parses a year ("2021"), a month ("2021-03") or a date ("2021-03-15"). A
+/// year or month means its first day as a start date and its last day as an
+/// end date. Timestamps are rejected: the data table stores dates, so a time
+/// of day can't be kept.
 fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
     let value = value.trim();
     if all_digits(value, 4) {
@@ -136,16 +135,7 @@ fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
             };
         }
     }
-    value
-        .parse::<NaiveDate>()
-        .ok()
-        .or_else(|| {
-            value
-                .parse::<DateTime<FixedOffset>>()
-                .ok()
-                .map(|d| d.date_naive())
-        })
-        .or_else(|| value.parse::<NaiveDateTime>().ok().map(|d| d.date()))
+    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
 }
 
 fn get_column<'a>(
@@ -475,22 +465,28 @@ mod tests {
     }
 
     #[test]
-    fn it_parses_iso_dates_and_date_times() {
-        for bound in [Bound::Start, Bound::End] {
-            assert_eq!(parse_date("2021-03-15", bound), Some(date(2021, 3, 15)));
-            assert_eq!(
-                parse_date("2021-03-15T12:30:00", bound),
-                Some(date(2021, 3, 15))
-            );
-            assert_eq!(
-                parse_date("2021-03-15T12:30:00.5Z", bound),
-                Some(date(2021, 3, 15))
-            );
-            // the date as written, not converted to UTC
-            assert_eq!(
-                parse_date("2021-03-15T23:00:00-05:00", bound),
-                Some(date(2021, 3, 15))
-            );
+    fn it_parses_a_date_as_that_day() {
+        assert_eq!(
+            parse_date("2021-03-15", Bound::Start),
+            Some(date(2021, 3, 15))
+        );
+        assert_eq!(
+            parse_date("2021-03-15", Bound::End),
+            Some(date(2021, 3, 15))
+        );
+    }
+
+    #[test]
+    fn it_rejects_timestamps() {
+        for value in [
+            "2021-03-15T12:30:00",
+            "2021-03-15 12:30:00",
+            "2021-03-15T12:30:00.5Z",
+            "2021-03-15T23:00:00-05:00",
+            "2021-03-15T00:00:00Z",
+        ] {
+            assert_eq!(parse_date(value, Bound::Start), None, "{value}");
+            assert_eq!(parse_date(value, Bound::End), None, "{value}");
         }
     }
 

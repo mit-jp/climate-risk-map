@@ -23,7 +23,6 @@ pub struct UploadMetadata {
     /// YYYY covers a year
     /// YYYY-MM covers a month
     /// YYYY-MM-DD covers a day
-    /// etc, for hours, min, sec
     #[serde(default)]
     pub end_date_column: Option<String>,
     pub geography_type: i32,

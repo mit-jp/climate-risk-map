@@ -122,8 +122,8 @@ function Error({
                 return (
                     <p>
                         Invalid date &quot;{e.info.value}&quot; in column {e.info.column} on row{' '}
-                        {e.info.row}. Use a year (2021), a month (2021-03), a date (2021-03-15), or
-                        an ISO 8601 timestamp (2021-03-15T12:00:00Z).
+                        {e.info.row}. Use a year (2021), a month (2021-03), or a date (2021-03-15),
+                        without a time of day.
                     </p>
                 )
             case 'EndBeforeStart':
