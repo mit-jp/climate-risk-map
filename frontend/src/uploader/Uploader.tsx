@@ -41,15 +41,6 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
 
 const pretty = (any: object): string => JSON.stringify(any, null, 2)
 
-/** Plain English for the database's geography type names */
-const PLAIN_GEOGRAPHY_NAMES: Record<string, string> = {
-    'usa-county': 'US county',
-    country: 'country',
-    'usa-state': 'US state',
-    'usa-city': 'Massachusetts city or town',
-    'world-adm1': 'world state or province',
-}
-
 function Error({
     e,
     geographyTypes,
@@ -59,9 +50,8 @@ function Error({
     geographyTypes?: GeographyType[]
     geographyType?: number
 }) {
-    const nameOf = (id: number | undefined) => geographyTypes?.find((g) => g.id === id)?.name
-    const uploadGeography = nameOf(geographyType)
-    const idName = uploadGeography ? `${uploadGeography} ID` : 'Geo ID'
+    const geographyName = geographyTypes?.find((g) => g.id === geographyType)?.name
+    const idName = geographyName ? `${geographyName} ID` : 'Geo ID'
     const details = (e: UploadError) => {
         switch (e.name) {
             case 'InvalidCsv':
@@ -114,12 +104,12 @@ function Error({
             case 'DatasetChosenTwice':
                 return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
             case 'DatasetGeographyTypeMismatch': {
-                const needed = nameOf(e.info.geography_type)
+                const needed = geographyTypes?.find((g) => g.id === e.info.geography_type)?.name
                 return (
                     <p>
-                        {e.info.name} has data by {needed}, but this upload&apos;s geography type is{' '}
-                        {uploadGeography}. Set the geography type to {needed}, or add this column to
-                        a dataset with data by {uploadGeography}.
+                        {e.info.name}&apos;s geography type is {needed}, but this upload&apos;s is{' '}
+                        {geographyName}. Set the geography type to {needed}, or add this column to a
+                        dataset whose geography type is {geographyName}.
                     </p>
                 )
             }
@@ -250,11 +240,7 @@ function Uploader() {
     const metadata = useSelector(selectMetadata)
     const [upload, { error, isLoading, isSuccess, isError }] = useUploadMutation()
     const { data: dataSources } = useGetDataSourcesQuery(undefined)
-    const { data: storedGeographyTypes } = useGetGeographyTypesQuery(undefined)
-    const geographyTypes = storedGeographyTypes?.map((type) => ({
-        ...type,
-        name: PLAIN_GEOGRAPHY_NAMES[type.name] ?? type.name,
-    }))
+    const { data: geographyTypes } = useGetGeographyTypesQuery(undefined)
 
     const handleFiles = (files: FileList) => {
         const loadedFile = files[0]

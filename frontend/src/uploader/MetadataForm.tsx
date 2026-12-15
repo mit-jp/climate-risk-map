@@ -75,7 +75,7 @@ export default function MetadataForm({
             >
                 {geographyTypes.map((type) => (
                     <MenuItem value={type.id} key={type.id}>
-                        {type.name.charAt(0).toUpperCase() + type.name.slice(1)}
+                        {type.name}
                     </MenuItem>
                 ))}
             </Select>
