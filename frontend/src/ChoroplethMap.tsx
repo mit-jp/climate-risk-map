@@ -71,7 +71,7 @@ function ChoroplethMap(
     return (
         <>
             <g
-                id={css.counties}
+                id={css.regions}
                 className={map.region === 'WorldAdm1' ? css.nonScalingStroke : undefined}
                 transform={transform}
                 style={ZOOM_TRANSITION}

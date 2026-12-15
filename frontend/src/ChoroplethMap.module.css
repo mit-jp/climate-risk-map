@@ -1,11 +1,11 @@
-#counties path:hover {
+#regions path:hover {
     opacity: 0.5;
     stroke: black;
     stroke-width: 0.5;
 }
 
 /* World regions zoom in hundreds of times for small countries, so keep their outline thin. */
-#counties.nonScalingStroke path:hover {
+#regions.nonScalingStroke path:hover {
     vector-effect: non-scaling-stroke;
     stroke-width: 1;
 }
