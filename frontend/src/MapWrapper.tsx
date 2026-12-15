@@ -133,8 +133,9 @@ function MapWrapper({
         [data, map, maps]
     )
     const processedData = useMemo(() => {
-        const isMismatched = (geoId: number) =>
-            [...(mismatched?.values() ?? [])].some((counties) => counties.has(geoId))
+        const mismatchedIds = new Set(
+            [...(mismatched?.values() ?? [])].flatMap((counties) => [...counties])
+        )
         const isInZoom = (geoId: number) =>
             !(zoomTo && region === 'USA' && !isStateLevelOnlyData) || stateId(geoId) === zoomTo
         return data
@@ -146,7 +147,7 @@ function MapWrapper({
                       invertNormalized: map.invert_normalized,
                   })),
                   normalize: isNormalized,
-                  filter: (geoId) => isInZoom(geoId) && !isMismatched(geoId),
+                  filter: (geoId) => isInZoom(geoId) && !mismatchedIds.has(geoId),
               })
             : undefined
     }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
