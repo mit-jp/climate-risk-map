@@ -101,9 +101,11 @@ export default function MetadataForm({
                 date and its last day as an end date. Without an end date column, each row covers
                 the year, month, or day in its start date column.
             </p>
-            <Select
+            <TextField
+                select
                 required
-                label="Start date"
+                sx={INPUT_MARGIN}
+                label="Start date column"
                 onChange={(e) => dispatch(setStartDateColumn(e.target.value))}
                 value={startDateColumn}
             >
@@ -112,10 +114,13 @@ export default function MetadataForm({
                         {column}
                     </MenuItem>
                 ))}
-            </Select>
-            <Select
-                label="End date"
-                displayEmpty
+            </TextField>
+            <TextField
+                select
+                sx={INPUT_MARGIN}
+                label="End date column"
+                SelectProps={{ displayEmpty: true }}
+                InputLabelProps={{ shrink: true }}
                 onChange={(e) => dispatch(setEndDateColumn(e.target.value))}
                 value={endDateColumn}
             >
@@ -125,7 +130,7 @@ export default function MetadataForm({
                         {column}
                     </MenuItem>
                 ))}
-            </Select>
+            </TextField>
 
             <h2>Source</h2>
             <FormControlLabel
