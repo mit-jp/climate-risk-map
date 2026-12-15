@@ -25,7 +25,6 @@ interface UploaderState {
     readonly geographyType: number
     readonly idColumn: string
     readonly startDateColumn: string
-    /** Empty when each row's period comes from the start date column alone */
     readonly endDateColumn: string
     readonly datasets: Dataset[]
     readonly source: NewSource | DataSource
