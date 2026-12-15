@@ -3,9 +3,3 @@
     stroke: black;
     stroke-width: 0.5;
 }
-
-/* World regions zoom in hundreds of times for small countries, so keep their outline thin. */
-#regions.nonScalingStroke path:hover {
-    vector-effect: non-scaling-stroke;
-    stroke-width: 1;
-}

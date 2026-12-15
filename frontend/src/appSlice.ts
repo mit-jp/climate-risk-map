@@ -4,7 +4,6 @@ import type { Feature, GeoJsonProperties, Geometry } from 'geojson'
 import { Interval } from 'luxon'
 import { feature } from 'topojson-client'
 import type { GeometryCollection } from 'topojson-specification'
-import { adm1ZoomBounds, Bounds } from './Adm1Zoom'
 import { MapSelection } from './DataSelector'
 import { mapApi, Tab, TabId } from './MapApi'
 import {
@@ -203,17 +202,8 @@ export const appSlice = createSlice({
                             : payload
                     break
                 }
+                case 'EssexMassachusetts':
                 case 'WorldAdm1': {
-                    // Zoom to the clicked region's country
-                    // Zoom out if the selected region is clicked again,
-                    // or if the "Zoom Out" button is clicked.
-                    state.zoomTo =
-                        state.zoomTo === payload || payload === ZOOM_OUT_BUTTON
-                            ? undefined
-                            : payload
-                    break
-                }
-                case 'EssexMassachusetts': {
                     // Don't zoom in or out.
                     break
                 }
@@ -314,13 +304,7 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
     const idLength = { USA: 2, World: 3, EssexMassachusetts: 10, WorldAdm1: 1 }[map.region]
     const zoomToId = String(zoomTo).padStart(idLength, '0')
 
-    const bounds =
-        map.region === 'WorldAdm1'
-            ? adm1ZoomBounds(Object.values(features), zoomTo)
-            : (geoPath().bounds(features[zoomToId]) as Bounds)
-    if (!bounds) {
-        return undefined
-    }
+    const bounds = geoPath().bounds(features[zoomToId])
     const dx = bounds[1][0] - bounds[0][0]
     const dy = bounds[1][1] - bounds[0][1]
     const x = (bounds[0][0] + bounds[1][0]) / 2

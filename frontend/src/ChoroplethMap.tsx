@@ -70,13 +70,7 @@ function ChoroplethMap(
 
     return (
         <>
-            <g
-                id={css.regions}
-                className={map.region === 'WorldAdm1' ? css.nonScalingStroke : undefined}
-                transform={transform}
-                style={ZOOM_TRANSITION}
-                ref={ref}
-            >
+            <g id={css.regions} transform={transform} style={ZOOM_TRANSITION} ref={ref}>
                 {borders.map((region) => (
                     <path
                         key={region.id}
