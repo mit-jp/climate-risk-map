@@ -23,7 +23,7 @@ use time::Date;
 
 #[derive(Debug, Display, Serialize)]
 #[serde(tag = "name", content = "info")]
-enum Error {
+pub enum Error {
     InvalidCsv(String),
     #[display(fmt = "Missing column {column} in row {row} with data {record:#?}")]
     MissingColumn {
@@ -287,33 +287,37 @@ struct UploadForm {
 ///
 /// # Examples
 ///
-/// Fairfield (9001) was a Connecticut county until 2021. Capitol (9110) has been one of its
-/// planning regions since 2022, and Chugach (2063) an Alaska county since 2019.
-///
-/// Rejected, because no vintage has both Fairfield and Capitol:
-///
-/// ```csv
-/// id,date,value
-/// 9001,2022,1
-/// 9110,2022,2
 /// ```
+/// # use climate_risk_map::controller::uploader_controller::mixed_county_vintages;
+/// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::Vintages}};
+/// # use std::collections::HashSet;
+/// # let county = |id, name: &str, since, until| Vintages { id, name: name.to_string(), since, until };
+/// # let row = |id, year| Parsed {
+/// #     dataset: "value".to_string(),
+/// #     start_date: from_ymd(year, 1, 1).unwrap(),
+/// #     end_date: from_ymd(year, 12, 31).unwrap(),
+/// #     id,
+/// #     value: 1.0,
+/// # };
+/// let vintages = [
+///     county(9001, "Fairfield", None, Some(2021)), // a Connecticut county until 2021
+///     county(9110, "Capitol", Some(2022), None),   // a Connecticut planning region since 2022
+///     county(2063, "Chugach", Some(2019), None),   // an Alaska county since 2019
+/// ];
 ///
-/// Accepted, because each date has the counties of one vintage:
+/// // rejected: no vintage has both Fairfield and Capitol
+/// let data = HashSet::from([row(9001, 2022), row(9110, 2022)]);
+/// assert!(mixed_county_vintages(&data, &vintages).is_some());
 ///
-/// ```csv
-/// id,date,value
-/// 9001,2021,1
-/// 9110,2022,2
+/// // accepted: each date has the counties of one vintage
+/// let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
+/// assert!(mixed_county_vintages(&data, &vintages).is_none());
+///
+/// // accepted: the 2019 to 2021 vintages have both Fairfield and Chugach
+/// let data = HashSet::from([row(9001, 2020), row(2063, 2020)]);
+/// assert!(mixed_county_vintages(&data, &vintages).is_none());
 /// ```
-///
-/// Accepted, because the 2019 to 2021 vintages have both Fairfield and Chugach:
-///
-/// ```csv
-/// id,date,value
-/// 9001,2020,1
-/// 2063,2020,2
-/// ```
-fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
+pub fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
     // for each dataset and date, the county that was replaced first and the newest county
     let mut slices: BTreeMap<(&str, Date, Date), (Option<&Vintages>, Option<&Vintages>)> =
@@ -594,19 +598,6 @@ mod tests {
             && earlier.id == 9001
             && later.id == 9110
         );
-    }
-
-    #[test]
-    fn it_accepts_counties_of_different_vintages_for_different_dates() {
-        let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
-        assert_matches!(mixed_county_vintages(&data, &changed_counties()), None);
-    }
-
-    #[test]
-    fn it_accepts_counties_that_one_vintage_has_all_of() {
-        // the 2019 to 2021 vintages have both Chugach and Connecticut's counties
-        let data = HashSet::from([row(9001, 2020), row(2063, 2020), row(25009, 2020)]);
-        assert_matches!(mixed_county_vintages(&data, &changed_counties()), None);
     }
 
     fn date(year: i32, month: u8, day: u8) -> Date {
