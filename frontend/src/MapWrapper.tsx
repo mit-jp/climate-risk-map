@@ -153,11 +153,7 @@ function MapWrapper({
         <>
             <div className={css.map}>
                 {maps.length > 0 ? (
-                    <MapTitle
-                        selectedMapVisualizations={maps}
-                        isNormalized={isNormalized}
-                        showStateLevelWarning={isStateLevelOnlyData}
-                    />
+                    <MapTitle selectedMapVisualizations={maps} isNormalized={isNormalized} />
                 ) : (
                     <EmptyMapTitle />
                 )}
@@ -248,6 +244,11 @@ function MapWrapper({
                             )
                         })()}
                 </svg>
+                {isStateLevelOnlyData && (
+                    <p className={css.stateLevelNote}>
+                        This data is only available by state, so you can&apos;t zoom into a state.
+                    </p>
+                )}
                 {map && (
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}

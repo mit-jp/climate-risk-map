@@ -4,6 +4,14 @@
     width: 100%;
 }
 
+/* We can't act on this note, so we keep it quieter than the map and its buttons:
+   no box, no color, just smaller and dimmer than body text. */
+.state-level-note {
+    margin: 0 1em 1em;
+    font-size: 13px;
+    opacity: 0.7;
+}
+
 .data-descriptions {
     display: grid;
     grid-template-columns: 1fr 1fr;
