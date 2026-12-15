@@ -1,4 +1,4 @@
-#counties path:hover {
+#regions path:hover {
     opacity: 0.5;
     stroke: var(--color-text-normal);
     stroke-width: 0.5;

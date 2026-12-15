@@ -31,6 +31,7 @@ export enum GeographyType {
     World = 2,
     USAState = 3,
     USACity = 4,
+    WorldAdm1 = 5,
 }
 
 export function isGeographyType(x: number): x is GeographyType {

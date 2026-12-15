@@ -37,6 +37,9 @@ export default function RegionNavigation() {
                 <option value="World" aria-label="world">
                     World
                 </option>
+                <option value="WorldAdm1" aria-label="world states and provinces">
+                    World states and provinces
+                </option>
                 <option value="USA" aria-label="usa">
                     USA
                 </option>

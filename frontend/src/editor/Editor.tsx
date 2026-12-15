@@ -60,6 +60,7 @@ function Editor() {
             USA: '/usa.json',
             World: '/world.json',
             EssexMassachusetts: '/essex-ma-towns.json',
+            WorldAdm1: '/adm1-topo.json',
         }[region]
         json<TopoJson>(file).then((topoJson) => {
             if (topoJson) {

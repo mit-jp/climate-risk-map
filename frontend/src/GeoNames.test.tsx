@@ -84,6 +84,12 @@ describe('displayName', () => {
         ).toBe('Essex, Massachusetts')
     })
 
+    it('adds the country to a state or province', () => {
+        expect(
+            displayName(GeographyType.WorldAdm1, { name: 'Manitoba', parentName: 'Canada' })
+        ).toBe('Manitoba, Canada')
+    })
+
     it("leaves out a state's country and a city's county", () => {
         expect(
             displayName(GeographyType.USAState, {

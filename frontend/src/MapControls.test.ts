@@ -42,6 +42,13 @@ describe('dataToCsv', () => {
         )
     })
 
+    it('names world regions and their countries', () => {
+        const regions: GeoNames = Map([[1, { name: 'Badakhshan', parentName: 'Afghanistan' }]])
+        expect(dataToCsv(GeographyType.WorldAdm1, Map([[1, 5]]), regions)).toBe(
+            'id,country,region,value\n1,Afghanistan,Badakhshan,5'
+        )
+    })
+
     it('leaves names blank until they load', () => {
         expect(dataToCsv(GeographyType.USACounty, Map([[25009, 1]]), undefined)).toBe(
             'id,state,county,value\n25009,,,1'

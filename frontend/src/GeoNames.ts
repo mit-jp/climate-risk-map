@@ -76,10 +76,13 @@ export const useGeoNames = (geographyType: GeographyType | undefined): GeoNames 
 }
 
 /**
- * Types shown with their parent's name ("Essex, Massachusetts"). Cities have a parent (their
- * county), but the city map covers a single county, so it isn't shown.
+ * Types shown with their parent's name ("Essex, Massachusetts", "Manitoba, Canada"). Cities have
+ * a parent (their county), but the city map covers a single county, so it isn't shown.
  */
-const SHOWN_WITH_PARENT: ReadonlySet<GeographyType> = new Set([GeographyType.USACounty])
+const SHOWN_WITH_PARENT: ReadonlySet<GeographyType> = new Set([
+    GeographyType.USACounty,
+    GeographyType.WorldAdm1,
+])
 
 /** The name to show for a geography: "Essex, Massachusetts" for a county, "Brazil" for a nation. */
 export const displayName = (
