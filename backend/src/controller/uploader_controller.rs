@@ -327,18 +327,20 @@ pub fn check_county_vintages(
 
     // Only counties with a `since` or an `until` can contradict each other, and `vintages` has
     // just those. Group the ones in the data by the dataset and date of their rows.
-    let mut groups: BTreeMap<(&str, Date, Date), Vec<&Vintages>> = BTreeMap::new();
+    let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&Vintages>> =
+        BTreeMap::new();
     for row in data {
         if let Some(&county) = vintages.get(&row.id) {
-            groups
+            counties_by_dataset_and_date
                 .entry((&row.dataset, row.start_date, row.end_date))
                 .or_default()
                 .push(county);
         }
     }
 
-    // A group's vintages contradict if one of its counties ended before another began
-    for ((dataset, start_date, end_date), counties) in groups {
+    // The vintages of a dataset and date contradict if one of its counties ended before
+    // another began
+    for ((dataset, start_date, end_date), counties) in counties_by_dataset_and_date {
         let ended_first = counties
             .iter()
             .filter(|county| county.until.is_some())
