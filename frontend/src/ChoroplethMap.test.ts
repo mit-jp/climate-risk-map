@@ -7,7 +7,7 @@ const countyIds = (data?: Map<number, number>) =>
     USACounties(usa as unknown as TopoJson, data).map((county) => county.id as string)
 
 const CT_2018 = ['09001', '09003', '09005', '09007', '09009', '09011', '09013', '09015']
-const CT_2025 = ['09110', '09120', '09130', '09140', '09150', '09160', '09170', '09180', '09190']
+const CT_2022 = ['09110', '09120', '09130', '09140', '09150', '09160', '09170', '09180', '09190']
 
 describe('USACounties', () => {
     it('draws the 2018 Connecticut and Alaska counties for data that uses them', () => {
@@ -23,14 +23,14 @@ describe('USACounties', () => {
         expect(ids).not.toEqual(expect.arrayContaining(['02063']))
     })
 
-    it('draws the 2025 counties of each state whose data uses them', () => {
+    it('draws the 2022 counties of each state whose data uses them', () => {
         const ids = countyIds(
             Map([
                 [9110, 1],
                 [2261, 1],
             ])
         )
-        expect(ids).toEqual(expect.arrayContaining([...CT_2025, '02261']))
+        expect(ids).toEqual(expect.arrayContaining([...CT_2022, '02261']))
         expect(ids.filter((id) => CT_2018.includes(id) || ['02063', '02066'].includes(id))).toEqual(
             []
         )

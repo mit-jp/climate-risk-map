@@ -23,20 +23,20 @@ const features = (map: TopoJson, objectName: string) =>
 
 const stateOf = (county: Feature) => String(county.id).slice(0, 2)
 
-// usa.json has two versions of the counties that changed after the 2018 Census vintage, named
-// after a vintage each matches: Alaska's Valdez-Cordova (02261) split into Chugach (02063) and
-// Copper River (02066) in 2019, and Connecticut's eight counties (09001–09015) became nine planning
-// regions (09110–09190) in 2022. For each of those states, draw the 2025 counties if the data has
-// any of them, or else the 2018 ones that earlier datasets use.
+// usa.json has two versions of the counties that changed after the 2018 Census vintage: Alaska's
+// Valdez-Cordova (02261) split into Chugach (02063) and Copper River (02066) in 2019, and
+// Connecticut's eight counties (09001–09015) became nine planning regions (09110–09190) in 2022.
+// For each of those states, draw the 2022 counties if the data has any of them, or else the 2018
+// ones that earlier datasets use.
 export const USACounties = (map: TopoJson, data?: Map<GeoId, number>) => {
-    const counties2025 = features(map, 'counties2025')
-    const statesUsing2025 = new Set(
-        counties2025.filter((county) => data?.has(Number(county.id))).map(stateOf)
+    const counties2022 = features(map, 'counties2022')
+    const statesUsing2022 = new Set(
+        counties2022.filter((county) => data?.has(Number(county.id))).map(stateOf)
     )
     return [
         ...features(map, 'counties'),
-        ...counties2025.filter((county) => statesUsing2025.has(stateOf(county))),
-        ...features(map, 'counties2018').filter((county) => !statesUsing2025.has(stateOf(county))),
+        ...counties2022.filter((county) => statesUsing2022.has(stateOf(county))),
+        ...features(map, 'counties2018').filter((county) => !statesUsing2022.has(stateOf(county))),
     ]
 }
 
