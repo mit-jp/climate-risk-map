@@ -1,4 +1,4 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { FetchBaseQueryError, createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { DSVParsedArray, autoType, csv as loadCsv } from 'd3'
 import { Map } from 'immutable'
 import { Dataset, DatasetPatch } from './Dataset'
@@ -62,6 +62,15 @@ export type PercentileQueryParams = {
 export type Subcategory = {
     id: number
     name: string
+}
+
+/** The subcategory a 409 response names: the one that already has the name asked for. */
+export function conflictingSubcategory(
+    result: { data: unknown } | { error: unknown }
+): Subcategory | undefined {
+    if ('data' in result) return undefined
+    const error = result.error as FetchBaseQueryError
+    return error.status === 409 ? (error.data as Subcategory) : undefined
 }
 
 export type PercentileRow = {
