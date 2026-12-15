@@ -115,7 +115,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                                     }
                                 />
                             }
-                            label="Invert"
+                            label="Reverse colors"
                         />
                     </FormControl>
 
@@ -132,6 +132,21 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     />
                 </>
             )}
+
+            <FormControlLabel
+                control={
+                    <Checkbox
+                        checked={mapVisualization.invert_normalized}
+                        onChange={(_, invertNormalized) =>
+                            updateMap({
+                                ...mapVisualization,
+                                invert_normalized: invertNormalized,
+                            })
+                        }
+                    />
+                }
+                label="Lower values mean higher risk (combined maps)"
+            />
 
             <FormControl component="fieldset">
                 <FormLabel component="legend">Formatter</FormLabel>
