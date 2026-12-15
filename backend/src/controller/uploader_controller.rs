@@ -325,8 +325,6 @@ pub fn check_county_vintages(
 ) -> Result<(), Error> {
     let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
 
-    // Only counties with a `since` or an `until` can contradict each other, and `vintages` has
-    // just those. Group the ones in the data by the dataset and date of their rows.
     let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&Vintages>> =
         BTreeMap::new();
     for row in data {
