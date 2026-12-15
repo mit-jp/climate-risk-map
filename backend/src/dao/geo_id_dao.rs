@@ -69,4 +69,48 @@ impl<'c> Table<'c, GeoId> {
         .fetch_all(&*self.pool)
         .await
     }
+
+    /// The vintages of the ids that aren't in every Census vintage
+    pub async fn vintages(
+        &self,
+        geography_type: i32,
+        ids: &[i64],
+    ) -> Result<Vec<geo_id::Vintages>, sqlx::Error> {
+        sqlx::query_as(
+            "
+            SELECT id, name, first_vintage, last_vintage
+            FROM geo_id
+            WHERE geography_type = $1
+            AND id = ANY($2)
+            AND (first_vintage IS NOT NULL OR last_vintage IS NOT NULL)
+            ORDER BY id
+            ",
+        )
+        .bind(geography_type)
+        .bind(ids)
+        .fetch_all(&*self.pool)
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::dao::Database;
+    use sqlx::PgPool;
+
+    #[sqlx::test]
+    async fn it_finds_the_vintages_of_the_counties_that_changed(pool: PgPool) {
+        let geo_ids = Database::from_pool(pool).geo_id;
+        // Fairfield (Connecticut's counties ended in 2021), Capitol (its planning regions began
+        // in 2022), and Essex, Massachusetts, which hasn't changed
+        let vintages = geo_ids.vintages(1, &[9001, 9110, 25009]).await.unwrap();
+        let vintages: Vec<_> = vintages
+            .iter()
+            .map(|county| (county.id, county.first_vintage, county.last_vintage))
+            .collect();
+        assert_eq!(
+            vintages,
+            vec![(9001, None, Some(2021)), (9110, Some(2022), None)]
+        );
+    }
 }

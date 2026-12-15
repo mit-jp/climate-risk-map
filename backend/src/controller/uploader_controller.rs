@@ -2,7 +2,7 @@ use crate::model::{
     data,
     data_source::DataSource,
     dataset::{self, Dataset},
-    geo_id::GeoId,
+    geo_id::{GeoId, Vintages},
     upload_metadata::{Source, UploadMetadata},
 };
 
@@ -16,7 +16,7 @@ use actix_web::{
 use derive_more::Display;
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
 };
 use time::Date;
@@ -52,6 +52,20 @@ enum Error {
     },
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
     InvalidGeoIds(Vec<GeoId>),
+    #[display(
+        fmt = "{} ({}) and {} ({}) are counties of different years, but column {dataset} has both for {start_date} to {end_date}",
+        "earlier.name",
+        "earlier.id",
+        "later.name",
+        "later.id"
+    )]
+    MixedCountyVintages {
+        dataset: String,
+        start_date: Date,
+        end_date: Date,
+        earlier: Vintages,
+        later: Vintages,
+    },
     #[display(fmt = "Duplicate data in csv row {}", row)]
     DuplicateDataInCsv {
         row: usize,
@@ -266,6 +280,53 @@ struct UploadForm {
     file: Option<TempFile>,
 }
 
+/// Counties change from one Census vintage to the next, so the data of one dataset and date
+/// can't have two counties that no vintage has both of, like one of Connecticut's counties
+/// (through 2021) and one of its planning regions (from 2022). A file may have both for
+/// different dates.
+fn mixed_county_vintages(data: &HashSet<data::Parsed>, vintages: &[Vintages]) -> Option<Error> {
+    let vintages: HashMap<i64, &Vintages> = vintages.iter().map(|v| (v.id, v)).collect();
+    // for each dataset and date, the county that was replaced first and the newest county
+    let mut slices: BTreeMap<(&str, Date, Date), (Option<&Vintages>, Option<&Vintages>)> =
+        BTreeMap::new();
+    for row in data {
+        let Some(&county) = vintages.get(&row.id) else {
+            continue;
+        };
+        let (earliest, latest) = slices
+            .entry((&row.dataset, row.start_date, row.end_date))
+            .or_default();
+        if county.last_vintage.is_some()
+            && earliest.map_or(true, |e| {
+                (county.last_vintage, county.id) < (e.last_vintage, e.id)
+            })
+        {
+            *earliest = Some(county);
+        }
+        if county.first_vintage.is_some()
+            && latest.map_or(true, |l| {
+                (county.first_vintage, county.id) > (l.first_vintage, l.id)
+            })
+        {
+            *latest = Some(county);
+        }
+    }
+    slices
+        .into_iter()
+        .find_map(|((dataset, start_date, end_date), slice)| match slice {
+            (Some(earlier), Some(later)) if earlier.last_vintage < later.first_vintage => {
+                Some(Error::MixedCountyVintages {
+                    dataset: dataset.to_string(),
+                    start_date,
+                    end_date,
+                    earlier: earlier.clone(),
+                    later: later.clone(),
+                })
+            }
+            _ => None,
+        })
+}
+
 #[post("/upload")]
 async fn upload(
     MultipartForm(form): MultipartForm<UploadForm>,
@@ -296,7 +357,7 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
-    let geo_ids = data
+    let geo_ids: HashSet<GeoId> = data
         .iter()
         .map(|row| GeoId {
             id: row.id,
@@ -308,6 +369,16 @@ async fn upload(
 
     if !invalid_ids.is_empty() {
         return Err(Error::InvalidGeoIds(invalid_ids));
+    }
+
+    let ids: Vec<i64> = geo_ids.iter().map(|geo_id| geo_id.id).collect();
+    let vintages = app_state
+        .database
+        .geo_id
+        .vintages(metadata.geography_type, &ids)
+        .await?;
+    if let Some(error) = mixed_county_vintages(&data, &vintages) {
+        return Err(error);
     }
 
     let source_id = match metadata.source {
@@ -456,6 +527,61 @@ mod tests {
         let file = File::open("src/controller/test_data/wrong_row_length.csv").unwrap();
         let result = parse_csv(&file, &metadata);
         assert_matches!(result, Err(Error::InvalidCsv(_)));
+    }
+
+    fn county(id: i64, first_vintage: Option<i16>, last_vintage: Option<i16>) -> Vintages {
+        Vintages {
+            id,
+            name: format!("county {id}"),
+            first_vintage,
+            last_vintage,
+        }
+    }
+
+    fn row(id: i64, year: i32) -> data::Parsed {
+        data::Parsed {
+            dataset: "value1".to_string(),
+            start_date: date(year, 1, 1),
+            end_date: date(year, 12, 31),
+            id,
+            value: 1.0,
+        }
+    }
+
+    /// Connecticut's counties (through 2021) and planning regions (from 2022), and Alaska's
+    /// Chugach (from 2019)
+    fn changed_counties() -> Vec<Vintages> {
+        vec![
+            county(9001, None, Some(2021)),
+            county(9110, Some(2022), None),
+            county(2063, Some(2019), None),
+        ]
+    }
+
+    #[test]
+    fn it_rejects_counties_of_different_vintages_for_the_same_date() {
+        let data = HashSet::from([row(9001, 2022), row(9110, 2022), row(25009, 2022)]);
+        assert_matches!(
+            mixed_county_vintages(&data, &changed_counties()),
+            Some(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
+            if dataset == "value1"
+            && start_date == date(2022, 1, 1)
+            && earlier.id == 9001
+            && later.id == 9110
+        );
+    }
+
+    #[test]
+    fn it_accepts_counties_of_different_vintages_for_different_dates() {
+        let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
+        assert_matches!(mixed_county_vintages(&data, &changed_counties()), None);
+    }
+
+    #[test]
+    fn it_accepts_counties_that_one_vintage_has_all_of() {
+        // the 2019 to 2021 vintages have both Chugach and Connecticut's counties
+        let data = HashSet::from([row(9001, 2020), row(2063, 2020), row(25009, 2020)]);
+        assert_matches!(mixed_county_vintages(&data, &changed_counties()), None);
     }
 
     fn date(year: i32, month: u8, day: u8) -> Date {

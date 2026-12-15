@@ -1,5 +1,5 @@
 import { geoPath } from 'd3'
-import type { Feature, GeoJsonProperties } from 'geojson'
+import type { GeoJsonProperties } from 'geojson'
 import { Map } from 'immutable'
 import { ForwardedRef, forwardRef } from 'react'
 import { useDispatch } from 'react-redux'
@@ -12,33 +12,12 @@ import { MapVisualization } from './MapVisualization'
 import { ZOOM_TRANSITION } from './MapWrapper'
 import StateMap from './StateMap'
 import { TopoJson } from './TopoJson'
+import { USACounties } from './USACounties'
 import { GeoId, GeoMap, clickMap } from './appSlice'
 
 const MISSING_DATA_COLOR = '#ccc'
 
 const path = geoPath()
-
-const features = (map: TopoJson, objectName: string) =>
-    feature(map, map.objects[objectName] as GeometryCollection<GeoJsonProperties>).features
-
-const stateOf = (county: Feature) => String(county.id).slice(0, 2)
-
-// usa.json has two versions of the counties that changed after the 2018 Census vintage: Alaska's
-// Valdez-Cordova (02261) split into Chugach (02063) and Copper River (02066) in 2019, and
-// Connecticut's eight counties (09001–09015) became nine planning regions (09110–09190) in 2022.
-// For each of those states, draw the 2022 counties if the data has any of them, or else the 2018
-// ones that earlier datasets use.
-export const USACounties = (map: TopoJson, data?: Map<GeoId, number>) => {
-    const counties2022 = features(map, 'counties2022')
-    const statesUsing2022 = new Set(
-        counties2022.filter((county) => data?.has(Number(county.id))).map(stateOf)
-    )
-    return [
-        ...features(map, 'counties'),
-        ...counties2022.filter((county) => statesUsing2022.has(stateOf(county))),
-        ...features(map, 'counties2018').filter((county) => !statesUsing2022.has(stateOf(county))),
-    ]
-}
 
 export const countries = (map: TopoJson) =>
     feature(map, map.objects.countries as GeometryCollection<GeoJsonProperties>).features
