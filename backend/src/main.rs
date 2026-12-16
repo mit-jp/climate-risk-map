@@ -108,6 +108,7 @@ async fn serve() -> std::io::Result<()> {
             .configure(controller::map_visualization_controller::init_editor)
             .configure(controller::map_visualization_collection_controller::init_editor)
             .configure(controller::data_category_controller::init_editor)
+            .configure(controller::subcategory_controller::init_editor)
             .configure(controller::dataset_controller::init_editor)
             .configure(controller::data_source_controller::init_editor)
             .configure(controller::uploader_controller::init_editor)

@@ -368,8 +368,8 @@ export const mapApi = createApi({
             }),
             invalidatesTags: ['DataSource', 'MapVisualization'],
         }),
-        getSubcategories: builder.query<Subcategory[], undefined>({
-            query: () => 'subcategory',
+        getSubcategories: builder.query<Subcategory[], TabId | undefined>({
+            query: (tab) => (tab === undefined ? 'subcategory' : `subcategory?category=${tab}`),
             providesTags: ['Subcategory'],
         }),
         publishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>({

@@ -3,7 +3,7 @@ use sqlx::query;
 
 use crate::model::map_visualization_collection::{Collection, Id};
 
-use super::Table;
+use super::{same_ids, ReorderError, Table};
 
 impl<'c> Table<'c, Collection> {
     pub async fn get_last_order(&self, category: i32) -> Result<i16, sqlx::Error> {
@@ -39,6 +39,34 @@ impl<'c> Table<'c, Collection> {
         )
         .execute(&*self.pool)
         .await
+    }
+
+    pub async fn reorder(&self, category: i32, ids: &[i32]) -> Result<(), ReorderError> {
+        let mut transaction = self.pool.begin().await?;
+        let current = sqlx::query_scalar!(
+            "SELECT map_visualization FROM map_visualization_collection WHERE category = $1",
+            category
+        )
+        .fetch_all(&mut *transaction)
+        .await?;
+        if !same_ids(current, ids) {
+            return Err(ReorderError::Mismatch);
+        }
+        query!(
+            r#"
+            UPDATE map_visualization_collection AS collection
+            SET "order" = submitted.position::int2
+            FROM unnest($2::int[]) WITH ORDINALITY AS submitted (map_visualization, position)
+            WHERE collection.category = $1
+                AND collection.map_visualization = submitted.map_visualization
+            "#,
+            category,
+            ids
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     pub async fn delete_by_dataset(&self, dataset: i32) -> Result<PgQueryResult, sqlx::Error> {

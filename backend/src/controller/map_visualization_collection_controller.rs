@@ -1,7 +1,8 @@
-use actix_web::{delete, post, web, HttpResponse, Responder};
+use actix_web::{delete, post, put, web, HttpResponse, Responder};
 use log::error;
 
 use crate::{
+    controller::data_category_controller::reorder_response,
     model::map_visualization_collection::{Collection, Id},
     AppState,
 };
@@ -9,6 +10,22 @@ use crate::{
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(delete);
     cfg.service(create);
+    cfg.service(reorder);
+}
+
+#[put("/data-category/{category}/map-visualization-order")]
+async fn reorder(
+    app_state: web::Data<AppState<'_>>,
+    category: web::Path<i32>,
+    ids: web::Json<Vec<i32>>,
+) -> impl Responder {
+    reorder_response(
+        app_state
+            .database
+            .map_visualization_collection
+            .reorder(category.into_inner(), &ids)
+            .await,
+    )
 }
 
 #[delete("/map-visualization-collection")]

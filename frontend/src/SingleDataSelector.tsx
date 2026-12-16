@@ -6,7 +6,13 @@ import css from './DataSelector.module.css'
 import DataSourceSelector from './DatasetSelector'
 import { MapVisualization, MapVisualizationId, GeographyType } from './MapVisualization'
 import YearSelector, { readable } from './YearSelector'
-import { changeDataSource, changeDateRange, changeMapSelection, selectSelections } from './appSlice'
+import {
+    changeDataSource,
+    changeDateRange,
+    changeMapSelection,
+    selectSelectedTab,
+    selectSelections,
+} from './appSlice'
 import { RootState } from './store'
 import { useGetSubcategoriesQuery } from './MapApi'
 
@@ -16,7 +22,8 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
     )
 
     const dispatch = useDispatch()
-    const { data: subcategories } = useGetSubcategoriesQuery(undefined)
+    const tab = useSelector(selectSelectedTab)
+    const { data: subcategories } = useGetSubcategoriesQuery(tab?.id)
 
     const onDataSourceChange = (event: ChangeEvent<HTMLInputElement>) => {
         const dataset = parseInt(event.target.value, 10)

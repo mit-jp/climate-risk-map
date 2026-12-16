@@ -19,7 +19,7 @@ import {
     getDefaultDateRange,
     getDefaultSource,
 } from './MapVisualization'
-import { changeWeight, selectSelections, setMapSelections } from './appSlice'
+import { changeWeight, selectSelectedTab, selectSelections, setMapSelections } from './appSlice'
 import { RootState, store } from './store'
 import { readable } from './YearSelector'
 
@@ -104,7 +104,8 @@ function MultiDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisua
     const dispatch = useDispatch()
     const dataWeights = useSelector((state: RootState) => state.app.dataWeights)
     const selections = useSelector(selectSelections)
-    const { data: subcategories } = useGetSubcategoriesQuery(undefined)
+    const tab = useSelector(selectSelectedTab)
+    const { data: subcategories } = useGetSubcategoriesQuery(tab?.id)
     const selectionMap = Map(selections.map((selection) => [selection.mapVisualization, selection]))
 
     const onSelectionToggled = (event: ChangeEvent<HTMLInputElement>) => {
