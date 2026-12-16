@@ -26,7 +26,6 @@ ALTER TABLE map_visualization_collection
     ADD CONSTRAINT map_visualization_collection_category_order_key
     UNIQUE (category, "order") DEFERRABLE INITIALLY IMMEDIATE;
 
--- A subcategory with no row for a category falls back to subcategory."order".
 CREATE TABLE category_subcategory (
     category INT NOT NULL REFERENCES data_category (id),
     subcategory INT NOT NULL REFERENCES subcategory (id),
@@ -34,3 +33,20 @@ CREATE TABLE category_subcategory (
     PRIMARY KEY (category, subcategory),
     UNIQUE (category, "order")
 );
+
+INSERT INTO category_subcategory (category, subcategory, "order")
+SELECT
+    category,
+    subcategory,
+    row_number() OVER (PARTITION BY category ORDER BY global_order)
+FROM (
+    SELECT DISTINCT
+        collection.category,
+        subcategory.id AS subcategory,
+        subcategory."order" AS global_order
+    FROM map_visualization_collection AS collection
+    JOIN map_visualization ON map_visualization.id = collection.map_visualization
+    JOIN subcategory ON subcategory.id = map_visualization.subcategory
+) AS used;
+
+ALTER TABLE subcategory DROP COLUMN "order";

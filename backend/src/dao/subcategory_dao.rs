@@ -12,7 +12,7 @@ impl<'c> Table<'c, Subcategory> {
             LEFT JOIN category_subcategory
                 ON category_subcategory.subcategory = subcategory.id
                 AND category_subcategory.category = $1
-            ORDER BY category_subcategory."order" NULLS LAST, subcategory."order"
+            ORDER BY category_subcategory."order" NULLS LAST, subcategory.name
             "#,
             category
         )

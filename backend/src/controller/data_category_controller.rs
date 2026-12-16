@@ -270,17 +270,19 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn serves_a_tabs_subcategories_in_its_own_order_then_the_global_order(pool: PgPool) {
-        let global = served_subcategory_ids(&pool, "/subcategory").await;
+    async fn serves_a_tabs_ordered_subcategories_first_then_the_rest_by_name(pool: PgPool) {
+        let by_name = served_subcategory_ids(&pool, "/subcategory").await;
         let tabs = ids(&pool, TAB_IDS, None).await;
         let (tab, other_tab) = (tabs[0], tabs[1]);
-        let chosen = [global[2], global[0]];
+        let other_tab_uri = format!("/subcategory?category={other_tab}");
+        let other_tab_before = served_subcategory_ids(&pool, &other_tab_uri).await;
+        let chosen = [by_name[2], by_name[0]];
 
         let uri = format!("/data-category/{tab}/subcategory-order");
         let status = put(&pool, &uri, &chosen).await;
 
         assert_eq!(status, StatusCode::OK);
-        let rest: Vec<i32> = global
+        let rest: Vec<i32> = by_name
             .iter()
             .copied()
             .filter(|id| !chosen.contains(id))
@@ -290,54 +292,57 @@ mod tests {
             [chosen.as_slice(), &rest].concat()
         );
         assert_eq!(
-            served_subcategory_ids(&pool, &format!("/subcategory?category={other_tab}")).await,
-            global
+            served_subcategory_ids(&pool, &other_tab_uri).await,
+            other_tab_before
         );
-        assert_eq!(served_subcategory_ids(&pool, "/subcategory").await, global);
+        assert_eq!(served_subcategory_ids(&pool, "/subcategory").await, by_name);
     }
 
     #[sqlx::test]
     async fn a_new_subcategory_order_replaces_the_tabs_previous_one(pool: PgPool) {
-        let global = served_subcategory_ids(&pool, "/subcategory").await;
+        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
         let tab = ids(&pool, TAB_IDS, None).await[0];
         let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &global[..3]).await;
+        put(&pool, &uri, &subcategories[..3]).await;
 
-        let status = put(&pool, &uri, &[global[1], global[0]]).await;
+        let status = put(&pool, &uri, &[subcategories[1], subcategories[0]]).await;
 
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             ids(&pool, TAB_SUBCATEGORY_IDS, Some(tab)).await,
-            [global[1], global[0]]
+            [subcategories[1], subcategories[0]]
         );
     }
 
     #[sqlx::test]
     async fn rejects_subcategory_orders_with_unknown_or_repeated_ids(pool: PgPool) {
-        let global = served_subcategory_ids(&pool, "/subcategory").await;
+        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
         let tab = ids(&pool, TAB_IDS, None).await[0];
         let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &global[..2]).await;
+        put(&pool, &uri, &subcategories[..2]).await;
 
-        for submitted in [[global[0], i32::MAX], [global[0], global[0]]] {
+        for submitted in [
+            [subcategories[0], i32::MAX],
+            [subcategories[0], subcategories[0]],
+        ] {
             let status = put(&pool, &uri, &submitted).await;
 
             assert_eq!(status, StatusCode::CONFLICT);
             assert_eq!(
                 ids(&pool, TAB_SUBCATEGORY_IDS, Some(tab)).await,
-                global[..2]
+                subcategories[..2]
             );
         }
         let unknown_tab = format!("/data-category/{}/subcategory-order", i32::MAX);
         assert_eq!(
-            put(&pool, &unknown_tab, &global[..2]).await,
+            put(&pool, &unknown_tab, &subcategories[..2]).await,
             StatusCode::CONFLICT
         );
     }
 
     #[sqlx::test]
     async fn deletes_a_tab_that_has_its_own_subcategory_order(pool: PgPool) {
-        let global = served_subcategory_ids(&pool, "/subcategory").await;
+        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
         let tab: i32 = sqlx::query_scalar(
             r#"INSERT INTO data_category (name, normalized, "order")
             VALUES ('reorder test', false, 32000) RETURNING id"#,
@@ -346,7 +351,7 @@ mod tests {
         .await
         .unwrap();
         let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &global[..2]).await;
+        put(&pool, &uri, &subcategories[..2]).await;
 
         let app_state = web::Data::new(AppState {
             connections: Mutex::new(0),
