@@ -2,6 +2,7 @@ import { useDispatch } from 'react-redux'
 import { TextField } from '../ui'
 import { NewSource } from './UploadData'
 import { setSourceDescription, setSourceLink, setSourceName } from './uploaderSlice'
+import { LINK_HINT } from '../DescriptionText'
 
 export default function NewSourceInput({ source }: { source: NewSource }) {
     const dispatch = useDispatch()
@@ -28,6 +29,7 @@ export default function NewSourceInput({ source }: { source: NewSource }) {
                 value={source.description}
                 onChange={(e) => dispatch(setSourceDescription(e.target.value))}
                 label="Description"
+                helperText={LINK_HINT}
             />
         </>
     )

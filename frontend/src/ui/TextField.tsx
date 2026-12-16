@@ -2,6 +2,7 @@ import { ChangeEvent, CSSProperties, FocusEvent } from 'react'
 
 type Props = {
     label: string
+    helperText?: string
     value: string | number
     onChange?: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
     onBlur?: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => void
@@ -20,6 +21,7 @@ type Props = {
 /** A stacked label + input/textarea, styled by ui.css with no class names */
 export default function TextField({
     label,
+    helperText,
     value,
     onChange,
     onBlur,
@@ -41,6 +43,7 @@ export default function TextField({
         <label className={classes} style={style}>
             <span>{label}</span>
             {multiline ? <textarea rows={4} {...shared} /> : <input type={type} {...shared} />}
+            {helperText && <small>{helperText}</small>}
         </label>
     )
 }

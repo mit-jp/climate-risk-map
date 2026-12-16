@@ -3,6 +3,7 @@ import { Button, Delete, TextField } from '../ui'
 import ColumnEditor from './ColumnEditor'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange } from './uploaderSlice'
+import { LINK_HINT } from '../DescriptionText'
 
 export default function DatasetEditor({
     dataset,
@@ -44,6 +45,7 @@ export default function DatasetEditor({
                 multiline
                 fullWidth
                 label="Description"
+                helperText={LINK_HINT}
                 value={dataset.description}
                 onChange={(e) =>
                     dispatch(onDatasetChange({ id: dataset.id, description: e.target.value }))

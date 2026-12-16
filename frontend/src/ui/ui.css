@@ -286,13 +286,14 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
 }
 
 /* …while a label wrapping a text input or select stacks, with its
-   leading <span> as a small field label */
+   leading <span> as a small field label and a trailing <small> as a hint */
 label:has(> input:not([type='checkbox'], [type='radio']), > select, > textarea) {
     display: flex;
     flex-direction: column;
     gap: var(--size-4xs);
 }
-label:has(> input:not([type='checkbox'], [type='radio']), > select, > textarea) > span {
+label:has(> input:not([type='checkbox'], [type='radio']), > select, > textarea) > span,
+label:has(> input:not([type='checkbox'], [type='radio']), > select, > textarea) > small {
     font-size: var(--size-2xs);
     color: var(--color-text-muted);
 }

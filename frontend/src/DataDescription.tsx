@@ -1,3 +1,5 @@
+import css from './DataDescription.module.css'
+import DescriptionText from './DescriptionText'
 import { DataSource } from './MapVisualization'
 
 function DataDescription({
@@ -8,13 +10,13 @@ function DataDescription({
     dataSource?: DataSource
 }) {
     return (
-        <details>
+        <details className={css.dataDescription}>
             <summary>About the data</summary>
-            <p>{description}</p>
+            <DescriptionText text={description} />
             {dataSource && (
                 <>
                     <h4>Source: {dataSource.name}</h4>
-                    <p>{dataSource.description}</p>
+                    <DescriptionText text={dataSource.description} />
                     <p>
                         <a href={dataSource.link}>{dataSource.name} website</a>
                     </p>

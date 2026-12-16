@@ -8,6 +8,7 @@ import {
 import SelectorList, { EmptySelectorList } from '../SelectorList'
 import { Button, TextField } from '../ui'
 import css from './DatasetEditor.module.css'
+import { LINK_HINT } from '../DescriptionText'
 
 function DataSourceOptions({ dataSource }: { dataSource: DataSource }) {
     const [updateDataSource, { isLoading }] = useUpdateDataSourceMutation()
@@ -45,6 +46,7 @@ function DataSourceOptions({ dataSource }: { dataSource: DataSource }) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 label="description"
+                helperText={LINK_HINT}
                 multiline
             />
             <TextField
