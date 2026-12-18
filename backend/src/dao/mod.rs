@@ -15,6 +15,7 @@ mod state_dao;
 mod subcategory_dao;
 
 pub use map_visualization_dao::DeleteError;
+pub use subcategory_dao::DeleteError as SubcategoryDeleteError;
 
 pub type Database<'c> = database::Database<'c>;
 pub type Table<'c, T> = database::Table<'c, T>;
