@@ -23,7 +23,6 @@ export type Op =
     | { type: 'unpublish'; map: MapVisualizationId }
     | { type: 'publish'; map: MapVisualizationId; tab: TabId }
     | { type: 'mapOrder'; section: number; maps: MapVisualizationId[] }
-    | { type: 'deleteSection'; section: number }
     | { type: 'sectionOrder'; tab: TabId; sections: number[] }
 
 // A map dropped on a tab that has no untitled subcategory lands in a section
@@ -243,7 +242,7 @@ export const targetFor = (
             }
         }
         if (kind === 'head') return into({ section: id, index: 0 })
-        if (kind === 'empty') return into({ section: id, index: -1 })
+        if (kind === 'empty' || kind === 'closed') return into({ section: id, index: -1 })
         if (kind === 'tab') return id === DRAFTS && onlyDrafts ? 'none' : into({ tab: id }, id)
         if (kind === 'list') {
             if (id === DRAFTS) return onlyDrafts ? 'none' : into({ tab: DRAFTS })
@@ -400,21 +399,6 @@ export const planSave = (current: Tree, target: Tree): Op[] => {
         take(section.maps)
         existing.maps = [...section.maps]
         return 'done'
-    })
-
-    now.tabs.forEach((tab) => {
-        const gone = tab.sections.filter(
-            (section) =>
-                section.name === null &&
-                section.maps.length === 0 &&
-                !saved.some((s) => s.id === section.id)
-        )
-        gone.forEach((section) => ops.push({ type: 'deleteSection', section: section.id }))
-        tab.sections.splice(
-            0,
-            tab.sections.length,
-            ...tab.sections.filter((section) => !gone.includes(section))
-        )
     })
 
     settle(target.tabs, (tab) => {

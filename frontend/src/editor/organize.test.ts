@@ -176,6 +176,14 @@ describe('targetFor', () => {
         expect(targetFor(tree(), item, 'map:1', middle)).toBe('none')
     })
 
+    it('puts a map at the top of an open section and at the end of a collapsed one', () => {
+        const item = { kind: 'maps' as const, ids: [1] }
+        const open = targetFor(tree(), item, 'head:11', middle)
+        const closed = targetFor(tree(), item, 'closed:11', middle)
+        expect(open && open !== 'none' && open.ok && maps(open.tree, 11)).toEqual([1, 4, 5])
+        expect(closed && closed !== 'none' && closed.ok && maps(closed.tree, 11)).toEqual([4, 5, 1])
+    })
+
     it('opens a tab the pointer rests on, and refuses a section on Drafts', () => {
         expect(targetFor(tree(), { kind: 'maps', ids: [1] }, 'tab:2', middle)).toMatchObject({
             edge: 'into',
@@ -263,40 +271,6 @@ describe('planSave', () => {
         ])
         expect(planSave(tree(), moveSection(tree(), 11, 1, 0))).toEqual([
             { type: 'sectionOrder', tab: 1, sections: [11, 10] },
-        ])
-    })
-
-    it('undoes a stack move by refilling each source before the section that gives maps up', () => {
-        const moved = moveMaps(tree(), [1, 6, 7], { section: 11, index: 0 })
-        expect(planSave(moved, tree())).toEqual([
-            { type: 'unpublish', map: 7 },
-            { type: 'mapOrder', section: 10, maps: [1, 2, 3] },
-            { type: 'mapOrder', section: 20, maps: [6] },
-        ])
-    })
-
-    it('undoes a publish that made a section by emptying and deleting it', () => {
-        const published: Tree = {
-            ...tree(),
-            tabs: [
-                tree().tabs[0],
-                tree().tabs[1],
-                { id: 3, sections: [{ id: 30, name: null, maps: [7, 3] }] },
-            ],
-            drafts: [8],
-        }
-        published.tabs[0].sections[0].maps = [1, 2]
-        expect(planSave(published, tree())).toEqual([
-            { type: 'unpublish', map: 7 },
-            { type: 'mapOrder', section: 10, maps: [1, 2, 3] },
-            { type: 'deleteSection', section: 30 },
-        ])
-    })
-
-    it('undoes a section move between tabs', () => {
-        const moved = moveSection(tree(), 11, 2, 0)
-        expect(planSave(moved, tree())).toEqual([
-            { type: 'sectionOrder', tab: 1, sections: [10, 11] },
         ])
     })
 })

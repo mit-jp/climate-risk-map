@@ -1,5 +1,5 @@
 import classNames from 'classnames'
-import { ReactNode, useRef, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import {
     TabId,
     useCreateSubcategoryMutation,
@@ -106,6 +106,21 @@ function MapList({ organizer, tab, currentMap, onOpen, label, currentDetail, chi
     const sections = tree?.tabs.find((t) => t.id === tab)?.sections ?? []
     const busy = organizer.dragging || organizer.holding
 
+    const [collapsed, setCollapsed] = useState<number[]>([])
+    const isOpen = (section: Section) =>
+        !collapsed.includes(section.id) || section.maps.some((map) => organizer.isHeld('maps', map))
+    const expand = (id: number) => setCollapsed((ids) => ids.filter((other) => other !== id))
+    const hovered = collapsed.find((id) => organizer.mark(`closed:${id}`) === 'into')
+    useEffect(() => {
+        if (hovered === undefined) return undefined
+        const timer = window.setTimeout(() => expand(hovered), 650)
+        return () => window.clearTimeout(timer)
+    }, [hovered])
+    const entered = sections.find((section) => collapsed.includes(section.id) && isOpen(section))
+    useEffect(() => {
+        if (entered) expand(entered.id)
+    }, [entered])
+
     const mapRow = (map: MapVisualizationId) => (
         <div key={map}>
             <div
@@ -134,15 +149,16 @@ function MapList({ organizer, tab, currentMap, onOpen, label, currentDetail, chi
 
     const heading = (section: Section) => {
         const name = section.name ?? 'No heading'
+        const open = isOpen(section)
+        const zone = `${open ? 'head' : 'closed'}:${section.id}`
+        const toggle = () =>
+            open ? setCollapsed((ids) => [...ids, section.id]) : expand(section.id)
         return (
             <div
-                className={classNames(
-                    css.row,
-                    css.heading,
-                    edgeClasses(organizer.mark(`head:${section.id}`)),
-                    { [css.held]: organizer.isHeld('section', section.id) }
-                )}
-                data-zone={`head:${section.id}`}
+                className={classNames(css.row, css.heading, edgeClasses(organizer.mark(zone)), {
+                    [css.held]: organizer.isHeld('section', section.id),
+                })}
+                data-zone={zone}
                 onPointerDown={
                     isUnsaved(section) ? undefined : organizer.grab('section', section.id)
                 }
@@ -150,6 +166,28 @@ function MapList({ organizer, tab, currentMap, onOpen, label, currentDetail, chi
                 {!isUnsaved(section) && (
                     <Grip organizer={organizer} kind="section" id={section.id} name={name} />
                 )}
+                <button
+                    type="button"
+                    className={css.toggle}
+                    data-no-drag
+                    aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+                    aria-expanded={open}
+                    onClick={toggle}
+                >
+                    <svg
+                        aria-hidden="true"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    >
+                        <path d={open ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'} />
+                    </svg>
+                </button>
                 {renaming === section.id ? (
                     <NameInput
                         label={`Rename ${name}`}
@@ -168,6 +206,7 @@ function MapList({ organizer, tab, currentMap, onOpen, label, currentDetail, chi
                         type="button"
                         className={classNames(css.name, { [css.untitled]: section.name === null })}
                         title="Double-click to rename"
+                        onClick={() => !organizer.justDragged() && toggle()}
                         onDoubleClick={() =>
                             !busy && !isUnsaved(section) && setRenaming(section.id)
                         }
@@ -233,17 +272,21 @@ function MapList({ organizer, tab, currentMap, onOpen, label, currentDetail, chi
                         data-zone={`section:${section.id}`}
                     >
                         {heading(section)}
-                        {section.maps.map(mapRow)}
-                        {section.maps.length === 0 && (
-                            <div
-                                className={classNames(
-                                    css.row,
-                                    css.empty,
-                                    edgeClasses(organizer.mark(`empty:${section.id}`))
+                        {isOpen(section) && (
+                            <div className={css.maps}>
+                                {section.maps.map(mapRow)}
+                                {section.maps.length === 0 && (
+                                    <div
+                                        className={classNames(
+                                            css.row,
+                                            css.empty,
+                                            edgeClasses(organizer.mark(`empty:${section.id}`))
+                                        )}
+                                        data-zone={`empty:${section.id}`}
+                                    >
+                                        Empty. Drop maps here.
+                                    </div>
                                 )}
-                                data-zone={`empty:${section.id}`}
-                            >
-                                Empty. Drop maps here.
                             </div>
                         )}
                     </section>

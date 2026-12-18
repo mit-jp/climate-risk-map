@@ -11,7 +11,6 @@ import { useStore } from 'react-redux'
 import {
     TabId,
     mapApi,
-    useDeleteSubcategoryMutation,
     useGetMapVisualizationsQuery,
     useGetSubcategoriesQuery,
     useGetTabsQuery,
@@ -47,7 +46,7 @@ export type Kind = Dragged['kind']
 export type Status =
     | { state: 'idle' }
     | { state: 'saving' }
-    | { state: 'saved'; message: string; undo?: Tree }
+    | { state: 'saved'; message: string }
     | { state: 'error'; message: string }
 
 const DRAG_THRESHOLD = 6
@@ -101,7 +100,7 @@ const scrollNear = (x: number, y: number) => {
 
 /**
  * Drag-and-drop for the editor's tabs, subcategories and maps: pointer drags,
- * keyboard drags, multi-select, saving and undo. Drop zones are elements with
+ * keyboard drags, multi-select and saving. Drop zones are elements with
  * a `data-zone` attribute inside the element that gets `rootProps`.
  */
 export default function useOrganizer(viewedTab: TabId | undefined, showTab: (tab: TabId) => void) {
@@ -114,7 +113,6 @@ export default function useOrganizer(viewedTab: TabId | undefined, showTab: (tab
     const [orderMaps] = useOrderMapVisualizationsMutation()
     const [publish] = usePublishMapVisualizationMutation()
     const [unpublish] = useUnpublishMapVisualizationMutation()
-    const [deleteSubcategory] = useDeleteSubcategoryMutation()
 
     const { data: tabs } = tabsQuery
     const { data: subcategories } = subcategoriesQuery
@@ -190,18 +188,14 @@ export default function useOrganizer(viewedTab: TabId | undefined, showTab: (tab
         })
     }
 
-    const run = async (
-        message: string,
-        action: () => Promise<unknown>,
-        change?: { undo?: Tree; target: Tree }
-    ) => {
+    const run = async (message: string, action: () => Promise<unknown>, target?: Tree) => {
         setStatus({ state: 'saving' })
-        setOptimistic(change?.target)
+        setOptimistic(target)
         setLive(`${message}. Saving.`)
         try {
             await action()
             await refetch()
-            setStatus({ state: 'saved', message, undo: change?.undo })
+            setStatus({ state: 'saved', message })
             setLive(`${message}. Saved.`)
         } catch (error) {
             await refetch()
@@ -222,47 +216,29 @@ export default function useOrganizer(viewedTab: TabId | undefined, showTab: (tab
                 return publish({ mapVisualization: op.map, category: op.tab }).unwrap()
             case 'mapOrder':
                 return orderMaps({ subcategory: op.section, mapVisualizations: op.maps }).unwrap()
-            case 'deleteSection':
-                return deleteSubcategory(op.section).unwrap()
             default:
                 return orderSubcategories({ tab: op.tab, subcategories: op.sections }).unwrap()
         }
     }
 
-    const save = (message: string, target: Tree, undoable: boolean) => {
+    const commit = (item: Dragged, target: Tree) => {
         const base = latest.current.saved
-        if (!base) return false
+        if (!base) return
         const ops = planSave(base, target)
-        if (ops.length === 0) return false
+        if (ops.length === 0) {
+            setLive(`${label(base, item, names)} is back where it started.`)
+            return
+        }
+        const { verb, rest } = describeMove(base, target, item, names)
         run(
-            message,
+            `${past(verb)} ${rest}`,
             () =>
                 ops.reduce<Promise<unknown>>(
                     (done, op) => done.then(() => send(op)),
                     Promise.resolve()
                 ),
-            { undo: undoable ? base : undefined, target }
+            target
         )
-        return true
-    }
-
-    const commit = (item: Dragged, target: Tree) => {
-        const base = latest.current.saved
-        if (!base) return
-        const { verb, rest } = describeMove(base, target, item, names)
-        if (!save(`${past(verb)} ${rest}`, target, true)) {
-            setLive(`${label(base, item, names)} is back where it started.`)
-        }
-    }
-
-    const undo = () => {
-        if (
-            status.state === 'saved' &&
-            status.undo &&
-            !save('Undid the last move', status.undo, false)
-        ) {
-            setStatus({ state: 'idle' })
-        }
     }
 
     const pick = (kind: Kind, id: number): Dragged => {
@@ -578,7 +554,6 @@ export default function useOrganizer(viewedTab: TabId | undefined, showTab: (tab
         isDragged: (kind: Kind, id: number) => drag !== undefined && isMoving(kind, id),
         isHeld: (kind: Kind, id: number) => held !== undefined && isMoving(kind, id),
         run: (message: string, action: () => Promise<unknown>) => run(message, action),
-        undo,
         dismiss: () => setStatus({ state: 'idle' }),
     }
 }

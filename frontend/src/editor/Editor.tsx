@@ -71,22 +71,7 @@ function Status({ organizer }: { organizer: Organizer }) {
                         </>
                     )}
                     {quiet && status.state === 'saved' && (
-                        <span
-                            className={classNames(organizerCss.saved, {
-                                [organizerCss.plain]: !status.undo,
-                            })}
-                        >
-                            <span>Saved: {status.message}</span>
-                            {status.undo && (
-                                <button
-                                    type="button"
-                                    className={organizerCss.undo}
-                                    onClick={organizer.undo}
-                                >
-                                    Undo
-                                </button>
-                            )}
-                        </span>
+                        <span className={organizerCss.saved}>Saved: {status.message}</span>
                     )}
                     {quiet && status.state === 'error' && (
                         <span className={organizerCss.notSaved}>Not saved</span>
