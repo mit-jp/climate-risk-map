@@ -61,7 +61,9 @@ export type PercentileQueryParams = {
 }
 export type Subcategory = {
     id: number
-    name: string
+    category: TabId
+    name: string | null
+    order: number
 }
 
 export type PercentileRow = {
@@ -92,9 +94,13 @@ type CountyCsvRow = {
     formatter_type: number
     decimals: number
 }
-type MapVisualizationCollectionId = {
-    map_visualization: number
-    category: number
+type PublishTo = {
+    mapVisualization: number
+    category: TabId
+}
+type MapOrder = {
+    subcategory: number
+    mapVisualizations: number[]
 }
 
 export type CsvRow = {
@@ -372,24 +378,29 @@ export const mapApi = createApi({
             query: (tab) => (tab === undefined ? 'subcategory' : `subcategory?category=${tab}`),
             providesTags: ['Subcategory'],
         }),
-        publishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>({
-            query: (id) => ({
-                url: `editor/map-visualization-collection`,
-                method: 'POST',
-                body: id,
+        publishMapVisualization: builder.mutation<undefined, PublishTo>({
+            query: ({ mapVisualization, category }) => ({
+                url: `editor/map-visualization/${mapVisualization}/publish`,
+                method: 'PUT',
+                body: { category },
             }),
-            invalidatesTags: [{ type: 'MapVisualization', id: 'ALL' }],
+            invalidatesTags: ['MapVisualization', 'Subcategory'],
         }),
-        unpublishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>(
-            {
-                query: (id) => ({
-                    url: `editor/map-visualization-collection`,
-                    method: 'DELETE',
-                    body: id,
-                }),
-                invalidatesTags: [{ type: 'MapVisualization', id: 'ALL' }],
-            }
-        ),
+        unpublishMapVisualization: builder.mutation<undefined, number>({
+            query: (mapVisualization) => ({
+                url: `editor/map-visualization/${mapVisualization}/unpublish`,
+                method: 'PUT',
+            }),
+            invalidatesTags: ['MapVisualization'],
+        }),
+        orderMapVisualizations: builder.mutation<undefined, MapOrder>({
+            query: ({ subcategory, mapVisualizations }) => ({
+                url: `editor/subcategory/${subcategory}/map-visualization-order`,
+                method: 'PUT',
+                body: mapVisualizations,
+            }),
+            invalidatesTags: ['MapVisualization'],
+        }),
         updateTab: builder.mutation<undefined, Tab>({
             query: (patch) => ({
                 url: 'editor/data-category',
@@ -490,6 +501,7 @@ export const {
     useGetPercentilesQuery,
     useGetPercentilesWithinParentQuery,
     useGetSubcategoriesQuery,
+    useOrderMapVisualizationsMutation,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
     useUpdateTabMutation,

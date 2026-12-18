@@ -45,13 +45,7 @@ function MapVisualizations({
                             </p>
                             <Button
                                 className={css.publishButton}
-                                onClick={() => {
-                                    const id = {
-                                        map_visualization: mapVisualization.id,
-                                        category: Number(tabId),
-                                    }
-                                    unpublish(id)
-                                }}
+                                onClick={() => unpublish(mapVisualization.id)}
                                 variant="contained"
                                 color="error"
                             >

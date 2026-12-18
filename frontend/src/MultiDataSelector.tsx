@@ -128,10 +128,10 @@ function MultiDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisua
         return selectionMap.has(mapId)
     }
 
-    const getDataList = (dataFilter: (map: MapVisualization) => boolean) =>
+    const mapsIn = (subcategoryId: number) =>
         Object.values(maps)
+            .filter((map) => map.subcategory === subcategoryId)
             .sort((a, b) => a.order - b.order)
-            .filter((map) => dataFilter(map))
             .map((map) =>
                 checkBox(
                     map,
@@ -148,24 +148,26 @@ function MultiDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisua
 
     return (
         <form id={css.dataSelector}>
-            {subcategories &&
-                subcategories
-                    .filter((subcategory) => !isEmpty(subcategory.id))
-                    .map((subcategory) => (
+            {subcategories
+                ?.filter((subcategory) => !isEmpty(subcategory.id))
+                .map((subcategory) =>
+                    subcategory.name === null ? (
+                        <div key={subcategory.id}>{mapsIn(subcategory.id)}</div>
+                    ) : (
                         <Accordion key={subcategory.id} defaultExpanded={false}>
                             <AccordionSummary
-                                aria-controls="panel1a-content"
-                                id="panel1a-header"
+                                aria-controls={`subcategory-${subcategory.id}-content`}
+                                id={`subcategory-${subcategory.id}-header`}
                                 expandIcon={<ExpandMoreIcon />}
                             >
                                 <div className={css.subcategoryTitle}>{subcategory.name}</div>
                             </AccordionSummary>
                             <AccordionDetails style={{ padding: 0 }}>
-                                {getDataList((map) => map.subcategory === subcategory.id)}
+                                {mapsIn(subcategory.id)}
                             </AccordionDetails>
                         </Accordion>
-                    ))}
-            {getDataList((map) => map.subcategory == null)}
+                    )
+                )}
         </form>
     )
 }

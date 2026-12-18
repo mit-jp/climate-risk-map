@@ -15,16 +15,25 @@ import {
     useGetScaleTypesQuery,
     useUpdateMapVisualizationMutation,
     useGetSubcategoriesQuery,
+    useOrderMapVisualizationsMutation,
+    Tab,
 } from '../MapApi'
 import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
 import css from './Editor.module.css'
 
 const INPUT_MARGIN = { margin: '0.5em 0' }
 
-function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
+type Props = {
+    mapVisualization: MapVisualization
+    tab: Tab
+    tabMaps: MapVisualization[]
+}
+
+function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
     const { data: scales } = useGetScaleTypesQuery(undefined)
-    const { data: subcategories } = useGetSubcategoriesQuery(undefined)
+    const { data: subcategories } = useGetSubcategoriesQuery(tab.id)
+    const [orderMaps] = useOrderMapVisualizationsMutation()
     const [updateMap] = useUpdateMapVisualizationMutation()
     const [customLegendFormat, setCustomLegendFormat] = useState<boolean>(false)
 
@@ -186,30 +195,31 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
             {mapVisualization.map_type === MapType.Choropleth && (
                 <FormControl component="fieldset">
                     <FormLabel component="legend">Combinatory Metrics</FormLabel>
-                    {subcategories && (
+                    {subcategories && mapVisualization.subcategory !== undefined && (
                         <Autocomplete
                             disablePortal
-                            value={
-                                // include a "None" option with id null so the selected value can show "None"
-                                (
-                                    [{ id: null, name: 'None' }, ...(subcategories ?? [])] as any
-                                ).find((o: any) => o.id === mapVisualization.subcategory) ?? null
-                            }
-                            options={[{ id: null, name: 'None' }, ...(subcategories ?? [])]}
-                            getOptionLabel={(option: any) => option.name ?? ''}
-                            isOptionEqualToValue={(option: any, value: any) =>
-                                option.id === value?.id
-                            }
+                            disableClearable
+                            value={subcategories.find(
+                                (subcategory) => subcategory.id === mapVisualization.subcategory
+                            )}
+                            options={subcategories}
+                            getOptionLabel={(subcategory) => subcategory.name ?? 'No heading'}
+                            isOptionEqualToValue={(option, value) => option.id === value.id}
                             sx={INPUT_MARGIN}
                             renderInput={(params) => <TextField {...params} label="Subcategory" />}
                             onChange={(_, subcategory) =>
-                                // subcategory can be the "None" option (id === null) or a real subcategory object
-                                updateMap({
-                                    ...mapVisualization,
-                                    subcategory:
-                                        subcategory && (subcategory as any).id != null
-                                            ? (subcategory as any).id
-                                            : null,
+                                orderMaps({
+                                    subcategory: subcategory.id,
+                                    mapVisualizations: [
+                                        ...tabMaps
+                                            .filter(
+                                                (map) =>
+                                                    map.subcategory === subcategory.id &&
+                                                    map.id !== mapVisualization.id
+                                            )
+                                            .map((map) => map.id),
+                                        mapVisualization.id,
+                                    ],
                                 })
                             }
                         />

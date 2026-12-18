@@ -38,7 +38,7 @@ impl<'c> Table<'c, DataCategory> {
 
     pub async fn delete(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
         let mut transaction = self.pool.begin().await?;
-        sqlx::query!("DELETE FROM category_subcategory WHERE category = $1", id)
+        sqlx::query!("DELETE FROM subcategory WHERE category = $1", id)
             .execute(&mut *transaction)
             .await?;
         let result = sqlx::query!("DELETE FROM data_category WHERE id = $1", id)

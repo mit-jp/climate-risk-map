@@ -119,23 +119,24 @@ pub fn reorder_response(result: Result<(), ReorderError>) -> HttpResponse {
 #[cfg(test)]
 mod tests {
     use crate::controller::{
-        data_category_controller, map_visualization_collection_controller, subcategory_controller,
+        data_category_controller, map_visualization_controller, subcategory_controller,
     };
     use crate::{dao::Database, AppState};
-    use actix_web::{http::StatusCode, test, web, App};
+    use actix_web::{http::Method, http::StatusCode, test, web, App};
+    use serde_json::{json, Value};
     use sqlx::PgPool;
     use std::sync::{Arc, Mutex};
 
     const TAB_IDS: &str = r#"SELECT id FROM data_category ORDER BY "order""#;
-    const MAP_IDS: &str = r#"SELECT map_visualization FROM map_visualization_collection
-        WHERE category = $1 ORDER BY "order""#;
-    const TAB_SUBCATEGORY_IDS: &str = r#"SELECT subcategory FROM category_subcategory
-        WHERE category = $1 ORDER BY "order""#;
+    const SUBCATEGORY_IDS: &str =
+        r#"SELECT id FROM subcategory WHERE category = $1 ORDER BY "order""#;
+    const MAP_IDS: &str =
+        r#"SELECT id FROM map_visualization WHERE subcategory = $1 ORDER BY "order""#;
 
-    async fn ids(pool: &PgPool, query: &'static str, tab: Option<i32>) -> Vec<i32> {
+    async fn ids(pool: &PgPool, query: &'static str, parent: Option<i32>) -> Vec<i32> {
         let query = sqlx::query_scalar(query);
-        match tab {
-            Some(tab) => query.bind(tab),
+        match parent {
+            Some(parent) => query.bind(parent),
             None => query,
         }
         .fetch_all(pool)
@@ -143,17 +144,51 @@ mod tests {
         .unwrap()
     }
 
-    async fn tab_with_several_maps(pool: &PgPool) -> i32 {
+    async fn new_tab(pool: &PgPool) -> i32 {
         sqlx::query_scalar(
-            "SELECT category FROM map_visualization_collection
-            GROUP BY category HAVING count(*) > 2 ORDER BY category LIMIT 1",
+            r#"INSERT INTO data_category (name, normalized, "order")
+            SELECT 'test tab', false, MAX("order") + 1 FROM data_category RETURNING id"#,
         )
         .fetch_one(pool)
         .await
         .unwrap()
     }
 
-    async fn put(pool: &PgPool, uri: &str, ids: &[i32]) -> StatusCode {
+    async fn new_subcategory(pool: &PgPool, tab: i32, name: &str) -> i32 {
+        sqlx::query_scalar(
+            r#"INSERT INTO subcategory (category, name, "order")
+            SELECT $1, $2, COALESCE(MAX("order"), 0) + 1 FROM subcategory WHERE category = $1
+            RETURNING id"#,
+        )
+        .bind(tab)
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn new_draft(pool: &PgPool) -> i32 {
+        sqlx::query_scalar(
+            "INSERT INTO map_visualization
+                (dataset, map_type, color_palette, scale_type, formatter_type)
+            SELECT MIN(id), 1, 1, 2, 3 FROM dataset RETURNING id",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn new_maps(pool: &PgPool, subcategory: i32, count: usize) -> Vec<i32> {
+        let mut maps = Vec::new();
+        for _ in 0..count {
+            maps.push(new_draft(pool).await);
+        }
+        let uri = format!("/subcategory/{subcategory}/map-visualization-order");
+        assert_eq!(put(pool, &uri, json!(maps)).await, StatusCode::OK);
+        maps
+    }
+
+    async fn send(pool: &PgPool, method: Method, uri: &str, body: Value) -> (StatusCode, Value) {
         let app_state = web::Data::new(AppState {
             connections: Mutex::new(0),
             database: Arc::new(Database::from_pool(pool.clone())),
@@ -161,33 +196,26 @@ mod tests {
         let app = test::init_service(
             App::new()
                 .app_data(app_state)
+                .configure(subcategory_controller::init)
+                .configure(map_visualization_controller::init)
                 .configure(data_category_controller::init_editor)
-                .configure(map_visualization_collection_controller::init_editor)
+                .configure(map_visualization_controller::init_editor)
                 .configure(subcategory_controller::init_editor),
         )
         .await;
-        let request = test::TestRequest::put().uri(uri).set_json(ids).to_request();
-        test::call_service(&app, request).await.status()
+        let request = test::TestRequest::default()
+            .method(method)
+            .uri(uri)
+            .set_json(body)
+            .to_request();
+        let response = test::call_service(&app, request).await;
+        let status = response.status();
+        let body = test::read_body(response).await;
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
     }
 
-    async fn served_subcategory_ids(pool: &PgPool, uri: &str) -> Vec<i32> {
-        let app_state = web::Data::new(AppState {
-            connections: Mutex::new(0),
-            database: Arc::new(Database::from_pool(pool.clone())),
-        });
-        let app = test::init_service(
-            App::new()
-                .app_data(app_state)
-                .configure(subcategory_controller::init),
-        )
-        .await;
-        let request = test::TestRequest::get().uri(uri).to_request();
-        let subcategories: Vec<serde_json::Value> =
-            test::call_and_read_body_json(&app, request).await;
-        subcategories
-            .iter()
-            .map(|subcategory| subcategory["id"].as_i64().unwrap() as i32)
-            .collect()
+    async fn put(pool: &PgPool, uri: &str, body: Value) -> StatusCode {
+        send(pool, Method::PUT, uri, body).await.0
     }
 
     #[sqlx::test]
@@ -195,7 +223,7 @@ mod tests {
         let mut tabs = ids(&pool, TAB_IDS, None).await;
         tabs.reverse();
 
-        let status = put(&pool, "/data-category/order", &tabs).await;
+        let status = put(&pool, "/data-category/order", json!(tabs)).await;
 
         assert_eq!(status, StatusCode::OK);
         assert_eq!(ids(&pool, TAB_IDS, None).await, tabs);
@@ -215,7 +243,7 @@ mod tests {
         let with_duplicate = [tabs.as_slice(), &tabs[..1]].concat();
 
         for submitted in [missing_one, &with_unknown, &with_duplicate] {
-            let status = put(&pool, "/data-category/order", submitted).await;
+            let status = put(&pool, "/data-category/order", json!(submitted)).await;
 
             assert_eq!(status, StatusCode::CONFLICT);
             assert_eq!(ids(&pool, TAB_IDS, None).await, tabs);
@@ -223,150 +251,307 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn reorders_maps_in_one_tab_only(pool: PgPool) {
-        let tab = tab_with_several_maps(&pool).await;
-        let other_tab: i32 = sqlx::query_scalar(
-            "SELECT category FROM map_visualization_collection WHERE category != $1 LIMIT 1",
-        )
-        .bind(tab)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let other_maps = ids(&pool, MAP_IDS, Some(other_tab)).await;
-        let mut maps = ids(&pool, MAP_IDS, Some(tab)).await;
+    async fn reorders_maps_within_a_subcategory(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let subcategory = new_subcategory(&pool, tab, "a").await;
+        let neighbour = new_subcategory(&pool, tab, "b").await;
+        let mut maps = new_maps(&pool, subcategory, 3).await;
+        let neighbour_maps = new_maps(&pool, neighbour, 2).await;
         maps.reverse();
 
-        let uri = format!("/data-category/{tab}/map-visualization-order");
-        let status = put(&pool, &uri, &maps).await;
+        let uri = format!("/subcategory/{subcategory}/map-visualization-order");
+        let status = put(&pool, &uri, json!(maps)).await;
 
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(ids(&pool, MAP_IDS, Some(tab)).await, maps);
-        assert_eq!(ids(&pool, MAP_IDS, Some(other_tab)).await, other_maps);
+        assert_eq!(ids(&pool, MAP_IDS, Some(subcategory)).await, maps);
+        assert_eq!(ids(&pool, MAP_IDS, Some(neighbour)).await, neighbour_maps);
     }
 
     #[sqlx::test]
-    async fn rejects_map_orders_that_do_not_match_the_tab(pool: PgPool) {
-        let tab = tab_with_several_maps(&pool).await;
-        let maps = ids(&pool, MAP_IDS, Some(tab)).await;
-        let map_from_elsewhere: i32 = sqlx::query_scalar(
-            "SELECT id FROM map_visualization WHERE id NOT IN
-            (SELECT map_visualization FROM map_visualization_collection WHERE category = $1)
-            LIMIT 1",
-        )
-        .bind(tab)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    async fn a_map_order_moves_in_drafts_and_maps_from_other_subcategories(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let other_tab = new_tab(&pool).await;
+        let subcategory = new_subcategory(&pool, tab, "a").await;
+        let elsewhere = new_subcategory(&pool, other_tab, "b").await;
+        let maps = new_maps(&pool, subcategory, 2).await;
+        let maps_elsewhere = new_maps(&pool, elsewhere, 2).await;
+        let draft = new_draft(&pool).await;
+        let submitted = [maps[0], maps_elsewhere[0], draft, maps[1]];
+
+        let uri = format!("/subcategory/{subcategory}/map-visualization-order");
+        let status = put(&pool, &uri, json!(submitted)).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&pool, MAP_IDS, Some(subcategory)).await, submitted);
+        assert_eq!(
+            ids(&pool, MAP_IDS, Some(elsewhere)).await,
+            [maps_elsewhere[1]]
+        );
+    }
+
+    #[sqlx::test]
+    async fn rejects_map_orders_that_drop_repeat_or_invent_maps(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let subcategory = new_subcategory(&pool, tab, "a").await;
+        let maps = new_maps(&pool, subcategory, 3).await;
         let missing_one = &maps[1..];
-        let with_foreign = [maps.as_slice(), &[map_from_elsewhere]].concat();
+        let with_unknown = [maps.as_slice(), &[i32::MAX]].concat();
+        let with_duplicate = [maps.as_slice(), &maps[..1]].concat();
 
-        let uri = format!("/data-category/{tab}/map-visualization-order");
-        for submitted in [missing_one, &with_foreign] {
-            let status = put(&pool, &uri, submitted).await;
-
-            assert_eq!(status, StatusCode::CONFLICT);
-            assert_eq!(ids(&pool, MAP_IDS, Some(tab)).await, maps);
-        }
-    }
-
-    #[sqlx::test]
-    async fn serves_a_tabs_ordered_subcategories_first_then_the_rest_by_name(pool: PgPool) {
-        let by_name = served_subcategory_ids(&pool, "/subcategory").await;
-        let tabs = ids(&pool, TAB_IDS, None).await;
-        let (tab, other_tab) = (tabs[0], tabs[1]);
-        let other_tab_uri = format!("/subcategory?category={other_tab}");
-        let other_tab_before = served_subcategory_ids(&pool, &other_tab_uri).await;
-        let chosen = [by_name[2], by_name[0]];
-
-        let uri = format!("/data-category/{tab}/subcategory-order");
-        let status = put(&pool, &uri, &chosen).await;
-
-        assert_eq!(status, StatusCode::OK);
-        let rest: Vec<i32> = by_name
-            .iter()
-            .copied()
-            .filter(|id| !chosen.contains(id))
-            .collect();
-        assert_eq!(
-            served_subcategory_ids(&pool, &format!("/subcategory?category={tab}")).await,
-            [chosen.as_slice(), &rest].concat()
-        );
-        assert_eq!(
-            served_subcategory_ids(&pool, &other_tab_uri).await,
-            other_tab_before
-        );
-        assert_eq!(served_subcategory_ids(&pool, "/subcategory").await, by_name);
-    }
-
-    #[sqlx::test]
-    async fn a_new_subcategory_order_replaces_the_tabs_previous_one(pool: PgPool) {
-        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
-        let tab = ids(&pool, TAB_IDS, None).await[0];
-        let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &subcategories[..3]).await;
-
-        let status = put(&pool, &uri, &[subcategories[1], subcategories[0]]).await;
-
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            ids(&pool, TAB_SUBCATEGORY_IDS, Some(tab)).await,
-            [subcategories[1], subcategories[0]]
-        );
-    }
-
-    #[sqlx::test]
-    async fn rejects_subcategory_orders_with_unknown_or_repeated_ids(pool: PgPool) {
-        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
-        let tab = ids(&pool, TAB_IDS, None).await[0];
-        let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &subcategories[..2]).await;
-
-        for submitted in [
-            [subcategories[0], i32::MAX],
-            [subcategories[0], subcategories[0]],
-        ] {
-            let status = put(&pool, &uri, &submitted).await;
+        let uri = format!("/subcategory/{subcategory}/map-visualization-order");
+        for submitted in [missing_one, &with_unknown, &with_duplicate] {
+            let status = put(&pool, &uri, json!(submitted)).await;
 
             assert_eq!(status, StatusCode::CONFLICT);
-            assert_eq!(
-                ids(&pool, TAB_SUBCATEGORY_IDS, Some(tab)).await,
-                subcategories[..2]
-            );
+            assert_eq!(ids(&pool, MAP_IDS, Some(subcategory)).await, maps);
         }
-        let unknown_tab = format!("/data-category/{}/subcategory-order", i32::MAX);
+        let unknown_subcategory = format!("/subcategory/{}/map-visualization-order", i32::MAX);
         assert_eq!(
-            put(&pool, &unknown_tab, &subcategories[..2]).await,
+            put(&pool, &unknown_subcategory, json!(maps)).await,
             StatusCode::CONFLICT
         );
     }
 
     #[sqlx::test]
-    async fn deletes_a_tab_that_has_its_own_subcategory_order(pool: PgPool) {
-        let subcategories = served_subcategory_ids(&pool, "/subcategory").await;
-        let tab: i32 = sqlx::query_scalar(
-            r#"INSERT INTO data_category (name, normalized, "order")
-            VALUES ('reorder test', false, 32000) RETURNING id"#,
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let uri = format!("/data-category/{tab}/subcategory-order");
-        put(&pool, &uri, &subcategories[..2]).await;
+    async fn reorders_a_tabs_subcategories(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let mut subcategories = vec![
+            new_subcategory(&pool, tab, "a").await,
+            new_subcategory(&pool, tab, "b").await,
+            new_subcategory(&pool, tab, "c").await,
+        ];
+        subcategories.reverse();
 
-        let app_state = web::Data::new(AppState {
-            connections: Mutex::new(0),
-            database: Arc::new(Database::from_pool(pool.clone())),
-        });
-        let app = test::init_service(
-            App::new()
-                .app_data(app_state)
-                .configure(data_category_controller::init_editor),
+        let uri = format!("/data-category/{tab}/subcategory-order");
+        let status = put(&pool, &uri, json!(subcategories)).await;
+
+        assert_eq!(status, StatusCode::OK);
+        let (_, served) = send(
+            &pool,
+            Method::GET,
+            &format!("/subcategory?category={tab}"),
+            Value::Null,
         )
         .await;
-        let request = test::TestRequest::delete()
-            .uri(&format!("/data-category/{tab}"))
-            .to_request();
-        let status = test::call_service(&app, request).await.status();
+        let served: Vec<i64> = served
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|subcategory| subcategory["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(
+            served,
+            subcategories
+                .iter()
+                .map(|id| i64::from(*id))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[sqlx::test]
+    async fn a_subcategory_moved_to_another_tab_takes_its_maps(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let other_tab = new_tab(&pool).await;
+        let staying = new_subcategory(&pool, tab, "a").await;
+        let moving = new_subcategory(&pool, other_tab, "b").await;
+        let maps = new_maps(&pool, moving, 2).await;
+
+        let uri = format!("/data-category/{tab}/subcategory-order");
+        let status = put(&pool, &uri, json!([moving, staying])).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            ids(&pool, SUBCATEGORY_IDS, Some(tab)).await,
+            [moving, staying]
+        );
+        assert!(ids(&pool, SUBCATEGORY_IDS, Some(other_tab))
+            .await
+            .is_empty());
+        let (_, served) = send(
+            &pool,
+            Method::GET,
+            "/map-visualization?include_drafts=false",
+            Value::Null,
+        )
+        .await;
+        for map in maps {
+            assert!(served[tab.to_string()][map.to_string()].is_object());
+        }
+    }
+
+    #[sqlx::test]
+    async fn rejects_subcategory_orders_that_drop_repeat_or_invent_subcategories(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let subcategories = [
+            new_subcategory(&pool, tab, "a").await,
+            new_subcategory(&pool, tab, "b").await,
+        ];
+
+        let uri = format!("/data-category/{tab}/subcategory-order");
+        for submitted in [
+            vec![subcategories[0]],
+            vec![subcategories[0], subcategories[1], i32::MAX],
+            vec![subcategories[0], subcategories[1], subcategories[0]],
+        ] {
+            let status = put(&pool, &uri, json!(submitted)).await;
+
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(ids(&pool, SUBCATEGORY_IDS, Some(tab)).await, subcategories);
+        }
+        let unknown_tab = format!("/data-category/{}/subcategory-order", i32::MAX);
+        assert_eq!(
+            put(&pool, &unknown_tab, json!(subcategories)).await,
+            StatusCode::CONFLICT
+        );
+    }
+
+    #[sqlx::test]
+    async fn serves_a_tabs_maps_ordered_by_subcategory_then_position(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let first = new_subcategory(&pool, tab, "a").await;
+        let second = new_subcategory(&pool, tab, "b").await;
+        let second_maps = new_maps(&pool, second, 2).await;
+        let first_maps = new_maps(&pool, first, 2).await;
+
+        let (status, served) = send(
+            &pool,
+            Method::GET,
+            "/map-visualization?include_drafts=false",
+            Value::Null,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        let expected = [first_maps, second_maps].concat();
+        for (position, map) in expected.iter().enumerate() {
+            let served = &served[tab.to_string()][map.to_string()];
+            assert_eq!(served["order"], json!(position + 1));
+        }
+    }
+
+    #[sqlx::test]
+    async fn publishing_appends_to_the_tabs_untitled_subcategory(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        new_subcategory(&pool, tab, "named").await;
+        let (first, second) = (new_draft(&pool).await, new_draft(&pool).await);
+
+        for map in [first, second] {
+            let uri = format!("/map-visualization/{map}/publish");
+            assert_eq!(
+                put(&pool, &uri, json!({ "category": tab })).await,
+                StatusCode::OK
+            );
+        }
+
+        let untitled: Vec<i32> =
+            sqlx::query_scalar("SELECT id FROM subcategory WHERE category = $1 AND name IS NULL")
+                .bind(tab)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(untitled.len(), 1);
+        assert_eq!(ids(&pool, SUBCATEGORY_IDS, Some(tab)).await[1], untitled[0]);
+        assert_eq!(
+            ids(&pool, MAP_IDS, Some(untitled[0])).await,
+            [first, second]
+        );
+    }
+
+    #[sqlx::test]
+    async fn unpublishing_turns_a_map_back_into_a_draft(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let subcategory = new_subcategory(&pool, tab, "a").await;
+        let maps = new_maps(&pool, subcategory, 2).await;
+
+        let uri = format!("/map-visualization/{}/unpublish", maps[0]);
+        let status = put(&pool, &uri, Value::Null).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&pool, MAP_IDS, Some(subcategory)).await, [maps[1]]);
+        let (_, served) = send(
+            &pool,
+            Method::GET,
+            "/map-visualization?include_drafts=true",
+            Value::Null,
+        )
+        .await;
+        assert!(served["-1"][maps[0].to_string()].is_object());
+    }
+
+    #[sqlx::test]
+    async fn creates_renames_and_deletes_subcategories(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let existing = new_subcategory(&pool, tab, "a").await;
+
+        let (status, created) = send(
+            &pool,
+            Method::POST,
+            "/subcategory",
+            json!({ "category": tab, "name": "b" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let created = created["id"].as_i64().unwrap() as i32;
+        assert_eq!(
+            ids(&pool, SUBCATEGORY_IDS, Some(tab)).await,
+            [existing, created]
+        );
+
+        let uri = format!("/subcategory/{created}");
+        let (status, _) = send(&pool, Method::PATCH, &uri, json!({ "name": "c" })).await;
+        assert_eq!(status, StatusCode::OK);
+        let name: Option<String> = sqlx::query_scalar("SELECT name FROM subcategory WHERE id = $1")
+            .bind(created)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("c"));
+
+        let (status, _) = send(&pool, Method::DELETE, &uri, Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&pool, SUBCATEGORY_IDS, Some(tab)).await, [existing]);
+    }
+
+    #[sqlx::test]
+    async fn rejects_a_second_untitled_subcategory_in_a_tab(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let named = new_subcategory(&pool, tab, "a").await;
+        let untitled = json!({ "category": tab, "name": null });
+        assert_eq!(
+            send(&pool, Method::POST, "/subcategory", untitled.clone())
+                .await
+                .0,
+            StatusCode::OK
+        );
+
+        let (created_status, _) = send(&pool, Method::POST, "/subcategory", untitled).await;
+        let uri = format!("/subcategory/{named}");
+        let (renamed_status, _) = send(&pool, Method::PATCH, &uri, json!({ "name": null })).await;
+
+        assert_eq!(created_status, StatusCode::CONFLICT);
+        assert_eq!(renamed_status, StatusCode::CONFLICT);
+    }
+
+    #[sqlx::test]
+    async fn rejects_deleting_a_subcategory_that_has_maps(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        let subcategory = new_subcategory(&pool, tab, "a").await;
+        let maps = new_maps(&pool, subcategory, 1).await;
+
+        let uri = format!("/subcategory/{subcategory}");
+        let (status, _) = send(&pool, Method::DELETE, &uri, Value::Null).await;
+
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(ids(&pool, MAP_IDS, Some(subcategory)).await, maps);
+    }
+
+    #[sqlx::test]
+    async fn deletes_a_tab_whose_subcategories_are_empty(pool: PgPool) {
+        let tab = new_tab(&pool).await;
+        new_subcategory(&pool, tab, "a").await;
+
+        let uri = format!("/data-category/{tab}");
+        let (status, _) = send(&pool, Method::DELETE, &uri, Value::Null).await;
 
         assert_eq!(status, StatusCode::OK);
         assert!(!ids(&pool, TAB_IDS, None).await.contains(&tab));

@@ -4,7 +4,7 @@ import { ChangeEvent } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import css from './DataSelector.module.css'
 import DataSourceSelector from './DatasetSelector'
-import { MapVisualization, MapVisualizationId, GeographyType } from './MapVisualization'
+import { MapVisualization, MapVisualizationId } from './MapVisualization'
 import YearSelector, { readable } from './YearSelector'
 import {
     changeDataSource,
@@ -52,11 +52,6 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
     const isEmpty = (subcategoryId: number) =>
         Object.values(maps).filter((map) => map.subcategory === subcategoryId).length === 0
 
-    // only show subcategory grouping when there is at least one map and all maps are GeographyType.World
-    const shouldShowSubcategories =
-        Object.values(maps).length > 0 &&
-        Object.values(maps).every((m) => m.geography_type === GeographyType.World)
-
     const renderMapEntry = (map: MapVisualization) => (
         <div key={map.id}>
             <input
@@ -93,19 +88,20 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
         </div>
     )
 
-    const getDataList = (filterFn: (map: MapVisualization) => boolean) =>
+    const mapsIn = (subcategoryId: number) =>
         Object.values(maps)
+            .filter((map) => map.subcategory === subcategoryId)
             .sort((a, b) => a.order - b.order)
-            .filter((map) => filterFn(map))
             .map((map) => renderMapEntry(map))
 
     return (
         <form id={css.dataSelector}>
-            {shouldShowSubcategories &&
-                subcategories &&
-                subcategories
-                    .filter((subcategory) => !isEmpty(subcategory.id))
-                    .map((subcategory) => (
+            {subcategories
+                ?.filter((subcategory) => !isEmpty(subcategory.id))
+                .map((subcategory) =>
+                    subcategory.name === null ? (
+                        <div key={subcategory.id}>{mapsIn(subcategory.id)}</div>
+                    ) : (
                         <Accordion key={subcategory.id} defaultExpanded={false}>
                             <AccordionSummary
                                 aria-controls={`subcategory-${subcategory.id}-content`}
@@ -115,12 +111,11 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
                                 <div className={css.subcategoryTitle}>{subcategory.name}</div>
                             </AccordionSummary>
                             <AccordionDetails style={{ padding: 0 }}>
-                                {getDataList((map) => map.subcategory === subcategory.id)}
+                                {mapsIn(subcategory.id)}
                             </AccordionDetails>
                         </Accordion>
-                    ))}
-            {getDataList((map) => map.subcategory == null)}
-            {!shouldShowSubcategories && getDataList((map) => map.subcategory != null)}
+                    )
+                )}
         </form>
     )
 }

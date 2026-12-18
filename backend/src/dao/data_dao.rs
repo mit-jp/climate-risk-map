@@ -145,7 +145,7 @@ impl<'c> Table<'c, Data> {
                     decimals
                 FROM
                     map_visualization,
-                    map_visualization_collection,
+                    subcategory,
                     dataset,
                     (
                         SELECT
@@ -159,10 +159,10 @@ impl<'c> Table<'c, Data> {
                             dataset
                     ) AS cd
                 WHERE
-                    map_visualization_collection.category = $2
+                    subcategory.category = $2
                     AND map_visualization.dataset = dataset.id
                     AND cd.dataset = map_visualization.dataset
-                    AND map_visualization_collection.map_visualization = map_visualization.id
+                    AND subcategory.id = map_visualization.subcategory
                     AND dataset.geography_type = $3
             ) AS entry
         WHERE
@@ -295,7 +295,7 @@ impl<'c> Table<'c, Data> {
                     decimals
                 FROM
                     map_visualization,
-                    map_visualization_collection,
+                    subcategory,
                     dataset,
                     (
                         SELECT
@@ -309,10 +309,10 @@ impl<'c> Table<'c, Data> {
                             dataset
                     ) AS cd
                 WHERE
-                    map_visualization_collection.category = $2
+                    subcategory.category = $2
                     AND map_visualization.dataset = dataset.id
                     AND cd.dataset = map_visualization.dataset
-                    AND map_visualization_collection.map_visualization = map_visualization.id
+                    AND subcategory.id = map_visualization.subcategory
                     AND dataset.geography_type = $3
             ) AS entry
         WHERE

@@ -3,7 +3,7 @@ use crate::{
     model::map_visualization::{Creator, Json, JsonPatch, MapVisualization, Patch},
     AppState,
 };
-use actix_web::{delete, get, http::StatusCode, patch, post, web, HttpResponse, Responder};
+use actix_web::{delete, get, http::StatusCode, patch, post, put, web, HttpResponse, Responder};
 use futures::future::try_join;
 use log::error;
 use serde::Deserialize;
@@ -19,6 +19,8 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(patch);
     cfg.service(create);
     cfg.service(delete);
+    cfg.service(publish);
+    cfg.service(unpublish);
 }
 
 #[derive(Deserialize, Debug)]
@@ -193,6 +195,47 @@ async fn delete(
     Ok(HttpResponse::Ok().finish())
 }
 
+#[derive(Deserialize)]
+struct PublishTo {
+    category: i32,
+}
+
+#[put("/map-visualization/{id}/publish")]
+async fn publish(
+    id: web::Path<i32>,
+    to: web::Json<PublishTo>,
+    app_state: web::Data<AppState<'_>>,
+) -> impl Responder {
+    let result = app_state
+        .database
+        .map_visualization
+        .publish(id.into_inner(), to.category)
+        .await;
+    match result {
+        Err(e) => {
+            error!("Error publishing map visualization: {e}");
+            HttpResponse::InternalServerError().finish()
+        }
+        Ok(_) => HttpResponse::Ok().finish(),
+    }
+}
+
+#[put("/map-visualization/{id}/unpublish")]
+async fn unpublish(id: web::Path<i32>, app_state: web::Data<AppState<'_>>) -> impl Responder {
+    let result = app_state
+        .database
+        .map_visualization
+        .unpublish(id.into_inner())
+        .await;
+    match result {
+        Err(e) => {
+            error!("Error unpublishing map visualization: {e}");
+            HttpResponse::InternalServerError().finish()
+        }
+        Ok(_) => HttpResponse::Ok().finish(),
+    }
+}
+
 impl actix_web::error::ResponseError for DeleteError {
     fn status_code(&self) -> StatusCode {
         match self {
@@ -265,15 +308,11 @@ mod tests {
     }
 
     async fn publish(pool: &PgPool, fixture: &Fixture) {
-        sqlx::query(
-            "INSERT INTO map_visualization_collection (map_visualization, category, \"order\")
-            VALUES ($1, $2, 99)",
-        )
-        .bind(fixture.map_id)
-        .bind(fixture.category_id)
-        .execute(pool)
-        .await
-        .unwrap();
+        Database::from_pool(pool.clone())
+            .map_visualization
+            .publish(fixture.map_id, fixture.category_id)
+            .await
+            .unwrap();
     }
 
     async fn send_delete(pool: &PgPool, map_id: i32) -> actix_web::http::StatusCode {
@@ -298,10 +337,10 @@ mod tests {
         .await
     }
 
-    async fn collection_count(pool: &PgPool, map_id: i32) -> i64 {
+    async fn published_count(pool: &PgPool, map_id: i32) -> i64 {
         count(
             pool,
-            "SELECT count(*) FROM map_visualization_collection WHERE map_visualization = $1",
+            "SELECT count(*) FROM map_visualization WHERE id = $1 AND subcategory IS NOT NULL",
             map_id,
         )
         .await
@@ -326,7 +365,7 @@ mod tests {
 
         assert_eq!(status, actix_web::http::StatusCode::CONFLICT);
         assert_eq!(map_count(&pool, fixture.map_id).await, 1);
-        assert_eq!(collection_count(&pool, fixture.map_id).await, 1);
+        assert_eq!(published_count(&pool, fixture.map_id).await, 1);
     }
 
     #[sqlx::test]
@@ -375,14 +414,15 @@ mod tests {
         .await
         .unwrap();
 
-        sqlx::query!(
-            r#"INSERT INTO map_visualization_collection (map_visualization, category, "order")
-             SELECT $1, MIN(id)::int2, int2(32000) FROM data_category"#,
-            map_visualization_id
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
+        let category_id = sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!" FROM data_category"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        Database::from_pool(pool.clone())
+            .map_visualization
+            .publish(map_visualization_id, category_id)
+            .await
+            .unwrap();
 
         let app_state = web::Data::new(AppState {
             connections: Mutex::new(0),
