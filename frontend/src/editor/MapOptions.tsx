@@ -7,7 +7,7 @@ import {
     useGetSubcategoriesQuery,
 } from '../MapApi'
 import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
-import { Combobox, TextField } from '../ui'
+import { Combobox, Select, TextField } from '../ui'
 import css from './Editor.module.css'
 
 type UpdateMap = (mapVisualization: MapVisualization) => void
@@ -73,6 +73,19 @@ function DomainInput({
     )
 }
 
+const BUBBLE_COLORS = [
+    { name: 'Black', value: '#000000' },
+    { name: 'Green', value: 'rgb(34, 139, 69)' },
+    { name: 'Blue', value: 'rgb(33, 113, 181)' },
+    { name: 'Red', value: 'rgb(203, 24, 29)' },
+    { name: 'Orange', value: 'rgb(217, 72, 1)' },
+    { name: 'Purple', value: 'rgb(106, 81, 163)' },
+]
+
+function ColorSwatch({ color }: { color: string }) {
+    return <span className={css.swatch} style={{ backgroundColor: color }} />
+}
+
 function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
     const { data: scales } = useGetScaleTypesQuery(undefined)
@@ -104,6 +117,29 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     label="Bubble"
                 />
             </fieldset>
+            {mapVisualization.map_type === MapType.Bubble && (
+                <div className={css.bubbleColor}>
+                    <Select
+                        label="Bubble Color"
+                        value={mapVisualization.bubble_color}
+                        onChange={(e) =>
+                            updateMap({ ...mapVisualization, bubble_color: e.target.value })
+                        }
+                    >
+                        {BUBBLE_COLORS.some((c) => c.value === mapVisualization.bubble_color) || (
+                            <option value={mapVisualization.bubble_color}>
+                                {mapVisualization.bubble_color}
+                            </option>
+                        )}
+                        {BUBBLE_COLORS.map(({ name, value }) => (
+                            <option key={value} value={value}>
+                                {name}
+                            </option>
+                        ))}
+                    </Select>
+                    <ColorSwatch color={mapVisualization.bubble_color} />
+                </div>
+            )}
             {mapVisualization.map_type === MapType.Choropleth && (
                 <>
                     <fieldset>
