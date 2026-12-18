@@ -133,13 +133,7 @@ function MapWrapper({
                 : undefined,
         [data, map, maps]
     )
-    const statesWithMismatchedCounties = useMemo(
-        () => [...new Set([...(mismatched ?? [])].map(stateId))],
-        [mismatched]
-    )
-    const states = useGeoNames(
-        statesWithMismatchedCounties.length > 0 ? GeographyType.USAState : undefined
-    )
+    const states = useGeoNames(mismatched?.size ? GeographyType.USAState : undefined)
     const processedData = useMemo(() => {
         const isInZoom = (geoId: number) =>
             !(zoomTo && region === 'USA' && !isStateLevelOnlyData) || stateId(geoId) === zoomTo
@@ -271,7 +265,11 @@ function MapWrapper({
                     <p className={css.note}>
                         The counties of{' '}
                         {new Intl.ListFormat('en').format(
-                            statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? '')
+                            new Set(
+                                [...(mismatched ?? [])].map(
+                                    (county) => states.get(stateId(county))?.name ?? ''
+                                )
+                            )
                         )}{' '}
                         changed, and this data is from before and after the change. The counties
                         that changed are left blank.
