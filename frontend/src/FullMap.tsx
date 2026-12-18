@@ -19,6 +19,9 @@ export const getLegendTitle = (selectedMaps: MapVisualization[], isNormalized: b
     return unitString
 }
 
+export const drawnMapType = (mapVisualization: MapVisualization, isNormalized: boolean) =>
+    isNormalized ? MapType.Choropleth : mapVisualization.map_type
+
 export enum Aggregation {
     State = 'state',
     County = 'county',
@@ -46,7 +49,7 @@ function FullMap(
     ref: ForwardedRef<SVGGElement>
 ) {
     const mapVisualization = selectedMapVisualizations[0]!
-    const mapType = mapVisualization.map_type
+    const mapType = drawnMapType(mapVisualization, isNormalized)
     const legendTitle = getLegendTitle(selectedMapVisualizations, isNormalized)
     switch (mapType) {
         case MapType.Choropleth:
