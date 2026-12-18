@@ -13,6 +13,7 @@ pub fn init(cfg: &mut web::ServiceConfig) {
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(create);
     cfg.service(delete);
+    cfg.service(restore);
     cfg.service(update);
 }
 
@@ -83,6 +84,16 @@ async fn delete(app_state: web::Data<AppState<'_>>, id: web::Path<i32>) -> impl 
         }
         Ok(_) => HttpResponse::Ok().finish(),
     }
+}
+
+#[post("/data-category/{id}/restore")]
+async fn restore(app_state: web::Data<AppState<'_>>, id: web::Path<i32>) -> HttpResponse {
+    let result = app_state
+        .database
+        .data_category
+        .restore(id.into_inner())
+        .await;
+    super::restored(result, "tab")
 }
 
 #[patch("/data-category")]

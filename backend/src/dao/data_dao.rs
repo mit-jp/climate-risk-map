@@ -14,12 +14,16 @@ impl<'c> Table<'c, Data> {
         sqlx::query_as!(
             Simple,
             "
-            SELECT id, value
+            SELECT data.id, data.value
             FROM data
-            WHERE dataset = $1
-            AND source = $2
-            AND start_date = $3
-            AND end_date = $4
+            JOIN dataset ON dataset.id = data.dataset
+            JOIN data_source ON data_source.id = data.source
+            WHERE data.dataset = $1
+            AND data.source = $2
+            AND data.start_date = $3
+            AND data.end_date = $4
+            AND dataset.deleted_at IS NULL
+            AND data_source.deleted_at IS NULL
             ",
             dataset,
             source_and_date.source,
@@ -39,12 +43,17 @@ impl<'c> Table<'c, Data> {
             Simple,
             "
             SELECT data.id, data.value
-            FROM data, map_visualization
-            WHERE data.dataset = map_visualization.dataset
-            AND map_visualization.id = $1
+            FROM data
+            JOIN map_visualization ON map_visualization.dataset = data.dataset
+            JOIN dataset ON dataset.id = data.dataset
+            JOIN data_source ON data_source.id = data.source
+            WHERE map_visualization.id = $1
             AND data.source = $2
             AND data.start_date = $3
             AND data.end_date = $4
+            AND map_visualization.deleted_at IS NULL
+            AND dataset.deleted_at IS NULL
+            AND data_source.deleted_at IS NULL
             ",
             map_visualization,
             source_and_date.source,
@@ -136,15 +145,23 @@ impl<'c> Table<'c, Data> {
                 SELECT
                     map_visualization.dataset,
                     dataset.name as dataset_name,
-                    COALESCE(default_source, source) AS source,
-                    COALESCE(default_start_date, start_date) AS start_date,
-                    COALESCE(default_end_date, end_date) AS end_date,
+                    COALESCE(live_default_source.id, cd.source) AS source,
+                    -- a deleted default source takes its default dates with it
+                    CASE WHEN default_source IS NOT NULL AND live_default_source.id IS NULL
+                        THEN cd.start_date
+                        ELSE COALESCE(default_start_date, cd.start_date) END AS start_date,
+                    CASE WHEN default_source IS NOT NULL AND live_default_source.id IS NULL
+                        THEN cd.end_date
+                        ELSE COALESCE(default_end_date, cd.end_date) END AS end_date,
                     invert_normalized,
                     units,
                     formatter_type,
                     decimals
                 FROM
-                    map_visualization,
+                    map_visualization
+                    LEFT JOIN data_source AS live_default_source
+                        ON live_default_source.id = map_visualization.default_source
+                        AND live_default_source.deleted_at IS NULL,
                     map_visualization_collection,
                     dataset,
                     (
@@ -155,6 +172,9 @@ impl<'c> Table<'c, Data> {
                             MAX("source") AS source
                         FROM
                             data
+                        -- faster than joining data_source, which this aggregate scans all of
+                        WHERE
+                            source NOT IN (SELECT id FROM data_source WHERE deleted_at IS NOT NULL)
                         GROUP BY
                             dataset
                     ) AS cd
@@ -164,6 +184,8 @@ impl<'c> Table<'c, Data> {
                     AND cd.dataset = map_visualization.dataset
                     AND map_visualization_collection.map_visualization = map_visualization.id
                     AND dataset.geography_type = $3
+                    AND map_visualization.deleted_at IS NULL
+                    AND dataset.deleted_at IS NULL
             ) AS entry
         WHERE
             data.dataset = entry.dataset
@@ -286,15 +308,23 @@ impl<'c> Table<'c, Data> {
                 SELECT
                     map_visualization.dataset,
                     dataset.name as dataset_name,
-                    COALESCE(default_source, source) AS source,
-                    COALESCE(default_start_date, start_date) AS start_date,
-                    COALESCE(default_end_date, end_date) AS end_date,
+                    COALESCE(live_default_source.id, cd.source) AS source,
+                    -- a deleted default source takes its default dates with it
+                    CASE WHEN default_source IS NOT NULL AND live_default_source.id IS NULL
+                        THEN cd.start_date
+                        ELSE COALESCE(default_start_date, cd.start_date) END AS start_date,
+                    CASE WHEN default_source IS NOT NULL AND live_default_source.id IS NULL
+                        THEN cd.end_date
+                        ELSE COALESCE(default_end_date, cd.end_date) END AS end_date,
                     invert_normalized,
                     units,
                     formatter_type,
                     decimals
                 FROM
-                    map_visualization,
+                    map_visualization
+                    LEFT JOIN data_source AS live_default_source
+                        ON live_default_source.id = map_visualization.default_source
+                        AND live_default_source.deleted_at IS NULL,
                     map_visualization_collection,
                     dataset,
                     (
@@ -305,6 +335,9 @@ impl<'c> Table<'c, Data> {
                             MAX("source") AS source
                         FROM
                             data
+                        -- faster than joining data_source, which this aggregate scans all of
+                        WHERE
+                            source NOT IN (SELECT id FROM data_source WHERE deleted_at IS NOT NULL)
                         GROUP BY
                             dataset
                     ) AS cd
@@ -314,6 +347,8 @@ impl<'c> Table<'c, Data> {
                     AND cd.dataset = map_visualization.dataset
                     AND map_visualization_collection.map_visualization = map_visualization.id
                     AND dataset.geography_type = $3
+                    AND map_visualization.deleted_at IS NULL
+                    AND dataset.deleted_at IS NULL
             ) AS entry
         WHERE
             state_data.dataset = entry.dataset
