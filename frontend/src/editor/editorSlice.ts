@@ -30,8 +30,9 @@ export const editorSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder.addMatcher(mapApi.endpoints.getTabs.matchFulfilled, (state, actions) => {
-            const firstTab = actions.payload[0]
-            state.selectedTab = firstTab
+            const selected = state.selectedTab?.id
+            state.selectedTab =
+                actions.payload.find((tab) => tab.id === selected) ?? actions.payload[0]
         })
         builder.addMatcher(
             mapApi.endpoints.getMapVisualizations.matchFulfilled,
