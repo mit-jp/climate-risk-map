@@ -102,6 +102,14 @@ type MapOrder = {
     subcategory: number
     mapVisualizations: number[]
 }
+type SubcategoryOrder = {
+    tab: TabId
+    subcategories: number[]
+}
+type NewSubcategory = {
+    category: TabId
+    name: string | null
+}
 
 export type CsvRow = {
     id: number
@@ -401,6 +409,45 @@ export const mapApi = createApi({
             }),
             invalidatesTags: ['MapVisualization'],
         }),
+        orderTabs: builder.mutation<undefined, TabId[]>({
+            query: (tabs) => ({
+                url: 'editor/data-category/order',
+                method: 'PUT',
+                body: tabs,
+            }),
+            invalidatesTags: ['Tab'],
+        }),
+        orderSubcategories: builder.mutation<undefined, SubcategoryOrder>({
+            query: ({ tab, subcategories }) => ({
+                url: `editor/data-category/${tab}/subcategory-order`,
+                method: 'PUT',
+                body: subcategories,
+            }),
+            invalidatesTags: ['Subcategory', 'MapVisualization'],
+        }),
+        createSubcategory: builder.mutation<Subcategory, NewSubcategory>({
+            query: (subcategory) => ({
+                url: 'editor/subcategory',
+                method: 'POST',
+                body: subcategory,
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
+        renameSubcategory: builder.mutation<undefined, { id: number; name: string | null }>({
+            query: ({ id, name }) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'PATCH',
+                body: { name },
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
+        deleteSubcategory: builder.mutation<undefined, number>({
+            query: (id) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'DELETE',
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
         updateTab: builder.mutation<undefined, Tab>({
             query: (patch) => ({
                 url: 'editor/data-category',
@@ -433,11 +480,9 @@ export const mapApi = createApi({
             invalidatesTags: ['Tab'],
             async onQueryStarted(tabId, { dispatch, queryFulfilled }) {
                 const patchResult = dispatch(
-                    mapApi.util.updateQueryData('getTabs', true, (draft) => {
-                        // eslint-disable-next-line no-param-reassign
-                        delete draft[tabId]
-                        return draft
-                    })
+                    mapApi.util.updateQueryData('getTabs', true, (draft) =>
+                        draft.filter((tab) => tab.id !== tabId)
+                    )
                 )
                 queryFulfilled.catch(() => patchResult.undo())
             },
@@ -504,6 +549,11 @@ export const {
     useOrderMapVisualizationsMutation,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
+    useOrderTabsMutation,
+    useOrderSubcategoriesMutation,
+    useCreateSubcategoryMutation,
+    useRenameSubcategoryMutation,
+    useDeleteSubcategoryMutation,
     useUpdateTabMutation,
     useCreateTabMutation,
     useDeleteTabMutation,

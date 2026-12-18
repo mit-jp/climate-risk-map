@@ -15,9 +15,6 @@ import {
     useGetColorPalettesQuery,
     useGetScaleTypesQuery,
     useUpdateMapVisualizationMutation,
-    useGetSubcategoriesQuery,
-    useOrderMapVisualizationsMutation,
-    Tab,
 } from '../MapApi'
 import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
 import css from './Editor.module.css'
@@ -49,17 +46,9 @@ function ColorSwatch({ color }: { color: string }) {
     )
 }
 
-type Props = {
-    mapVisualization: MapVisualization
-    tab: Tab
-    tabMaps: MapVisualization[]
-}
-
-function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
+function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
     const { data: scales } = useGetScaleTypesQuery(undefined)
-    const { data: subcategories } = useGetSubcategoriesQuery(tab.id)
-    const [orderMaps] = useOrderMapVisualizationsMutation()
     const [updateMap] = useUpdateMapVisualizationMutation()
     const [customLegendFormat, setCustomLegendFormat] = useState<boolean>(false)
 
@@ -241,41 +230,6 @@ function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
                     }}
                 />
             </FormControl>
-
-            {mapVisualization.map_type === MapType.Choropleth && (
-                <FormControl component="fieldset">
-                    <FormLabel component="legend">Combinatory Metrics</FormLabel>
-                    {subcategories && mapVisualization.subcategory !== undefined && (
-                        <Autocomplete
-                            disablePortal
-                            disableClearable
-                            value={subcategories.find(
-                                (subcategory) => subcategory.id === mapVisualization.subcategory
-                            )}
-                            options={subcategories}
-                            getOptionLabel={(subcategory) => subcategory.name ?? 'No heading'}
-                            isOptionEqualToValue={(option, value) => option.id === value.id}
-                            sx={INPUT_MARGIN}
-                            renderInput={(params) => <TextField {...params} label="Subcategory" />}
-                            onChange={(_, subcategory) =>
-                                orderMaps({
-                                    subcategory: subcategory.id,
-                                    mapVisualizations: [
-                                        ...tabMaps
-                                            .filter(
-                                                (map) =>
-                                                    map.subcategory === subcategory.id &&
-                                                    map.id !== mapVisualization.id
-                                            )
-                                            .map((map) => map.id),
-                                        mapVisualization.id,
-                                    ],
-                                })
-                            }
-                        />
-                    )}
-                </FormControl>
-            )}
 
             <FormControl component="fieldset">
                 <FormLabel component="legend">Legend</FormLabel>

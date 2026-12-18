@@ -2,16 +2,21 @@ import classNames from 'classnames'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Tab, useCreateTabMutation } from '../MapApi'
-import css from '../Navigation.module.css'
+import navigationCss from '../Navigation.module.css'
 import { isDrafts } from './Editor'
+import { Grip } from './MapList'
+import css from './Organizer.module.css'
+import { Organizer } from './useOrganizer'
 
 function EditorNavigation({
     tabs,
+    organizer,
     onTabClick,
     selectedTabId,
     root = '/',
 }: {
     tabs: Tab[]
+    organizer: Organizer
     onTabClick: (tab: Tab) => void
     selectedTabId?: number
     root?: string
@@ -28,20 +33,61 @@ function EditorNavigation({
         }
     }, [urlTab, tabs, onTabClick])
 
+    const { tree } = organizer
+    const ordered = tree
+        ? [
+              ...tree.tabs.flatMap(({ id }) => tabs.filter((tab) => tab.id === id)),
+              ...tabs.filter(isDrafts),
+          ]
+        : tabs
+    const count = (tab: Tab) => {
+        if (isDrafts(tab)) return tree?.drafts.length
+        return tree?.tabs
+            .find((t) => t.id === tab.id)
+            ?.sections.reduce((total, section) => total + section.maps.length, 0)
+    }
+
     return (
-        <nav className={css.nav}>
-            {tabs.map((tab) => (
-                <Link
-                    key={tab.id}
-                    className={classNames({
-                        [css.selected]: selectedTabId === tab.id,
-                        [css.uncategorized]: isDrafts(tab),
-                    })}
-                    to={root + tab.id}
-                >
-                    {tab.name}
-                </Link>
-            ))}
+        <nav className={css.tabs} aria-label="Tabs">
+            {ordered.map((tab) => {
+                const mark = organizer.mark(`tab:${tab.id}`)
+                return (
+                    <div
+                        key={tab.id}
+                        className={classNames(css.chip, {
+                            [css.on]: selectedTabId === tab.id,
+                            [css.drafts]: isDrafts(tab),
+                            [css.fixed]: isDrafts(tab),
+                            [css.dragged]: organizer.isDragged('tab', tab.id),
+                            [css.held]: organizer.isHeld('tab', tab.id),
+                            [css.before]: mark === 'before',
+                            [css.after]: mark === 'after',
+                            [css.into]: mark === 'into',
+                            [css.bad]: mark === 'bad',
+                        })}
+                        data-zone={`tab:${tab.id}`}
+                        onPointerDown={isDrafts(tab) ? undefined : organizer.grab('tab', tab.id)}
+                    >
+                        {!isDrafts(tab) && (
+                            <Grip
+                                organizer={organizer}
+                                kind="tab"
+                                id={tab.id}
+                                name={`the ${tab.name} tab`}
+                            />
+                        )}
+                        <Link
+                            to={root + tab.id}
+                            draggable={false}
+                            aria-current={selectedTabId === tab.id ? 'page' : undefined}
+                            onClick={(event) => organizer.justDragged() && event.preventDefault()}
+                        >
+                            {tab.name}
+                            <span className={css.count}>{count(tab)}</span>
+                        </Link>
+                    </div>
+                )
+            })}
             <form
                 onSubmit={(e) => {
                     createTab({ name: newTabName, normalized: false })
@@ -51,13 +97,17 @@ function EditorNavigation({
             >
                 <input
                     type="text"
-                    className={css.newTab}
+                    className={navigationCss.newTab}
                     placeholder="New Tab"
                     onChange={(e) => setNewTabName(e.target.value)}
                     value={newTabName}
                 />
 
-                <button type="submit" className={css.createTab} disabled={newTabName.length === 0}>
+                <button
+                    type="submit"
+                    className={navigationCss.createTab}
+                    disabled={newTabName.length === 0}
+                >
                     create
                 </button>
             </form>
