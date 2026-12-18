@@ -4,6 +4,7 @@ import {
     FormControl,
     FormControlLabel,
     FormLabel,
+    MenuItem,
     Radio,
     RadioGroup,
     TextField,
@@ -20,6 +21,31 @@ import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
 import css from './Editor.module.css'
 
 const INPUT_MARGIN = { margin: '0.5em 0' }
+
+const BUBBLE_COLORS = [
+    { name: 'Black', value: '#000000' },
+    { name: 'Green', value: 'rgb(34, 139, 69)' },
+    { name: 'Blue', value: 'rgb(33, 113, 181)' },
+    { name: 'Red', value: 'rgb(203, 24, 29)' },
+    { name: 'Orange', value: 'rgb(217, 72, 1)' },
+    { name: 'Purple', value: 'rgb(106, 81, 163)' },
+]
+
+function ColorSwatch({ color }: { color: string }) {
+    return (
+        <span
+            style={{
+                display: 'inline-block',
+                width: '1em',
+                height: '1em',
+                borderRadius: '50%',
+                marginRight: '0.5em',
+                verticalAlign: 'middle',
+                backgroundColor: color,
+            }}
+        />
+    )
+}
 
 function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
@@ -48,6 +74,30 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     <FormControlLabel value={MapType.Bubble} control={<Radio />} label="Bubble" />
                 </RadioGroup>
             </FormControl>
+            {mapVisualization.map_type === MapType.Bubble && (
+                <TextField
+                    select
+                    sx={INPUT_MARGIN}
+                    label="Bubble Color"
+                    value={mapVisualization.bubble_color}
+                    onChange={(e) =>
+                        updateMap({ ...mapVisualization, bubble_color: e.target.value })
+                    }
+                >
+                    {BUBBLE_COLORS.some((c) => c.value === mapVisualization.bubble_color) || (
+                        <MenuItem value={mapVisualization.bubble_color}>
+                            <ColorSwatch color={mapVisualization.bubble_color} />
+                            {mapVisualization.bubble_color}
+                        </MenuItem>
+                    )}
+                    {BUBBLE_COLORS.map(({ name, value }) => (
+                        <MenuItem key={value} value={value}>
+                            <ColorSwatch color={value} />
+                            {name}
+                        </MenuItem>
+                    ))}
+                </TextField>
+            )}
             {mapVisualization.map_type === MapType.Choropleth && (
                 <>
                     <FormControl component="fieldset">
