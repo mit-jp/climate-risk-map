@@ -115,11 +115,12 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
                         <Button
                             className={css.publishButton}
                             onClick={() => {
-                                const id = {
-                                    map_visualization: selection.id,
-                                    category: isDraft ? publishTo : tab.id,
-                                }
-                                isDraft ? publish(id) : unpublish(id)
+                                isDraft
+                                    ? publish({
+                                          mapVisualization: selection.id,
+                                          category: publishTo,
+                                      })
+                                    : unpublish(selection.id)
                             }}
                             variant="contained"
                             color={isDraft ? 'secondary' : 'error'}

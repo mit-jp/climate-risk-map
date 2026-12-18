@@ -172,8 +172,12 @@ function Editor() {
                         tabs={tabs.filter((tab) => !isDrafts(tab))}
                     />
                 )}
-                {!isUninitialized && selectedMapVisualization && !isNormalized ? (
-                    <MapOptions mapVisualization={selectedMapVisualization} />
+                {!isUninitialized && selectedMapVisualization && !isNormalized && tab && maps ? (
+                    <MapOptions
+                        mapVisualization={selectedMapVisualization}
+                        tab={tab}
+                        tabMaps={maps}
+                    />
                 ) : (
                     <EmptyMapOptions />
                 )}

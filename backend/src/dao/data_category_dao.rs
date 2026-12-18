@@ -1,4 +1,4 @@
-use super::Table;
+use super::{same_ids, ReorderError, Table};
 use crate::model::data_category::DataCategory;
 use sqlx::postgres::PgQueryResult;
 
@@ -37,9 +37,38 @@ impl<'c> Table<'c, DataCategory> {
     }
 
     pub async fn delete(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
-        sqlx::query!("DELETE FROM data_category WHERE id = $1", id)
-            .execute(&*self.pool)
-            .await
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("DELETE FROM subcategory WHERE category = $1", id)
+            .execute(&mut *transaction)
+            .await?;
+        let result = sqlx::query!("DELETE FROM data_category WHERE id = $1", id)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(result)
+    }
+
+    pub async fn reorder(&self, ids: &[i32]) -> Result<(), ReorderError> {
+        let mut transaction = self.pool.begin().await?;
+        let current = sqlx::query_scalar!("SELECT id FROM data_category")
+            .fetch_all(&mut *transaction)
+            .await?;
+        if !same_ids(current, ids) {
+            return Err(ReorderError::Mismatch);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE data_category
+            SET "order" = submitted.position::int2
+            FROM unnest($1::int[]) WITH ORDINALITY AS submitted (id, position)
+            WHERE data_category.id = submitted.id
+            "#,
+            ids
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     pub async fn last_order(&self) -> Result<i16, sqlx::Error> {

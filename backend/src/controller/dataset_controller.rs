@@ -49,12 +49,6 @@ async fn delete(id: web::Path<i32>, app_state: web::Data<AppState<'_>>) -> Resul
     let id = id.into_inner();
     app_state
         .database
-        .map_visualization_collection
-        .delete_by_dataset(id)
-        .await
-        .map_err(Error)?;
-    app_state
-        .database
         .map_visualization
         .delete_by_dataset(id)
         .await
