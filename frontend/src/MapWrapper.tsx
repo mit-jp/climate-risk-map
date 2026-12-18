@@ -56,11 +56,6 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
-const list = (names: string[]) =>
-    names.length < 3
-        ? names.join(' and ')
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -275,7 +270,9 @@ function MapWrapper({
                 {states && (
                     <p className={css.note}>
                         The counties of{' '}
-                        {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
+                        {new Intl.ListFormat('en').format(
+                            statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? '')
+                        )}{' '}
                         changed, and this data is from before and after the change. The counties
                         that changed are left blank.
                     </p>
