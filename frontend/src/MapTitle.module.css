@@ -33,7 +33,7 @@
     position: relative;
 }
 
-#stateDataWarning {
+.warning {
     background-color: hsl(351, 100%, 94%);
     border: 2px solid #f44336;
     border-radius: 4px;
@@ -46,7 +46,7 @@
     text-align: center;
 }
 
-#stateDataWarning.zoomed {
+.warning.zoomed {
     animation: backgroundFlash 0.5s ease-in-out 2;
 }
 
@@ -62,13 +62,13 @@
     }
 }
 
-#stateDataWarningTitle {
+.warning h3 {
     color: hsl(0, 66%, 42%);
     font-weight: 600;
     margin: 0 0 8px 0;
 }
 
-#stateDataWarningParagraph {
+.warning p {
     color: hsl(0, 66%, 42%);
     margin: 0;
 }

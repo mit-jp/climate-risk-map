@@ -141,6 +141,7 @@ function ProbabilityDensity({
             locY = 275
             break
         case GeographyType.World:
+        case GeographyType.WorldAdm1:
             locX = 875
             locY = 25
             break

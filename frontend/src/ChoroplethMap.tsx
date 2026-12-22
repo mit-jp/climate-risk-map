@@ -12,20 +12,21 @@ import { MapVisualization } from './MapVisualization'
 import { ZOOM_TRANSITION } from './MapWrapper'
 import StateMap from './StateMap'
 import { TopoJson } from './TopoJson'
+import { USACounties } from './USACounties'
 import { GeoId, GeoMap, clickMap } from './appSlice'
 
 const MISSING_DATA_COLOR = '#ccc'
 
 const path = geoPath()
 
-export const USACounties = (map: TopoJson) =>
-    feature(map, map.objects.counties as GeometryCollection<GeoJsonProperties>).features
-
 export const countries = (map: TopoJson) =>
     feature(map, map.objects.countries as GeometryCollection<GeoJsonProperties>).features
 
 export const massachusettsCities = (map: TopoJson) =>
     feature(map, map.objects.cities as GeometryCollection<GeoJsonProperties>).features
+
+export const adm1Regions = (map: TopoJson) =>
+    feature(map, map.objects.regions as GeometryCollection<GeoJsonProperties>).features
 
 type Props = {
     map: GeoMap
@@ -62,11 +63,12 @@ function ChoroplethMap(
         USA: USACounties,
         World: countries,
         EssexMassachusetts: massachusettsCities,
-    }[map.region](map.topoJson)
+        WorldAdm1: adm1Regions,
+    }[map.region](map.topoJson, data)
 
     return (
         <>
-            <g id={css.counties} transform={transform} style={ZOOM_TRANSITION} ref={ref}>
+            <g id={css.regions} transform={transform} style={ZOOM_TRANSITION} ref={ref}>
                 {borders.map((region) => (
                     <path
                         key={region.id}

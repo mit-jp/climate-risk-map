@@ -1,11 +1,10 @@
 import { Info } from '@mui/icons-material'
 import { styled, Tooltip, tooltipClasses, TooltipProps } from '@mui/material'
 import { useDispatch, useSelector } from 'react-redux'
-import { clickMap, Region, stateId } from './appSlice'
-import COUNTIES from './Counties'
+import { clickMap, GeoId, Region } from './appSlice'
+import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapTitle.module.css'
-import { MapVisualization } from './MapVisualization'
-import states from './States'
+import { GeographyType, MapVisualization } from './MapVisualization'
 import { RootState } from './store'
 
 const getTitle = (selectedMaps: MapVisualization[]) => {
@@ -18,17 +17,22 @@ const getTitle = (selectedMaps: MapVisualization[]) => {
     return selectedMaps[0].displayName
 }
 
-const getSubtitle = (countyId: number | undefined, region: Region) => {
+const getSubtitle = (
+    countyId: GeoId | undefined,
+    region: Region,
+    counties: GeoNames | undefined
+) => {
     if (countyId) {
-        const countyName = COUNTIES.get(countyId) || 'Unknown County'
-        const stateIdValue = stateId(countyId)
-        const stateName = stateIdValue ? states.get(stateIdValue) : 'Unknown State'
-        return `${countyName}, ${stateName}`
+        if (!counties) {
+            return '' // names are still loading
+        }
+        return displayName(GeographyType.USACounty, counties.get(countyId)) ?? 'Unknown County'
     }
     return {
         USA: 'United States',
         World: 'World',
         EssexMassachusetts: 'Essex County, Massachusetts',
+        WorldAdm1: 'World states and provinces',
     }[region]
 }
 
@@ -36,6 +40,7 @@ type Props = {
     selectedMapVisualizations: MapVisualization[]
     isNormalized: boolean
     showStateLevelWarning: boolean
+    statesWithMismatchedCounties: GeoId[]
 }
 
 const BigTooltip = styled(({ className, ...props }: TooltipProps) => (
@@ -50,11 +55,25 @@ const BigTooltip = styled(({ className, ...props }: TooltipProps) => (
     },
 }))
 
-function MapTitle({ selectedMapVisualizations, isNormalized, showStateLevelWarning }: Props) {
+const list = (names: string[]) =>
+    names.length < 3
+        ? names.join(' and ')
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+function MapTitle({
+    selectedMapVisualizations,
+    isNormalized,
+    showStateLevelWarning,
+    statesWithMismatchedCounties,
+}: Props) {
     const zoomTo = useSelector((state: RootState) => state.app.zoomTo)
     const dispatch = useDispatch()
     const countyId = useSelector((state: RootState) => state.app.county)
     const region = useSelector((state: RootState) => state.app.region)
+    const counties = useGeoNames(countyId ? GeographyType.USACounty : undefined)
+    const states = useGeoNames(
+        statesWithMismatchedCounties.length > 0 ? GeographyType.USAState : undefined
+    )
 
     return (
         <div className={css.mapTitleContainer}>
@@ -86,14 +105,24 @@ function MapTitle({ selectedMapVisualizations, isNormalized, showStateLevelWarni
                     </BigTooltip>
                 )}
             </h3>
-            <p id={css.mapSubtitle}>{getSubtitle(countyId, region)}</p>
+            <p id={css.mapSubtitle}>{getSubtitle(countyId, region, counties)}</p>
             {showStateLevelWarning && (
-                <div id={css.stateDataWarning} className={zoomTo ? css.zoomed : ''}>
-                    {' '}
-                    <h3 id={css.stateDataWarningTitle}>⚠️ Data Limitation Notice</h3>
-                    <p id={css.stateDataWarningParagraph}>
+                <div className={`${css.warning} ${zoomTo ? css.zoomed : ''}`}>
+                    <h3>Data Limitation Notice</h3>
+                    <p>
                         This dataset contains state-level data. <br /> For accurate analysis, we
                         have disabled state analysis while state-level data is enabled.
+                    </p>
+                </div>
+            )}
+            {states && (
+                <div className={css.warning}>
+                    <h3>Some counties can&apos;t be combined</h3>
+                    <p>
+                        The counties of{' '}
+                        {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
+                        changed, and this data is from before and after the change. <br />
+                        The counties that changed are left blank.
                     </p>
                 </div>
             )}

@@ -1,9 +1,11 @@
 import { Button } from '@mui/material'
 import { skipToken } from '@reduxjs/toolkit/dist/query'
 import { json } from 'd3'
-import { useEffect } from 'react'
+import { Interval } from 'luxon'
+import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
+import dataSelectorCss from '../DataSelector.module.css'
 import EmptyNavigation from '../EmptyNavigation'
 import {
     Tab,
@@ -13,8 +15,10 @@ import {
     useGetMapVisualizationsQuery,
     useGetTabsQuery,
 } from '../MapApi'
+import { MapVisualization, getDefaultDateRange, getDefaultSource } from '../MapVisualization'
 import SelectorList, { EmptySelectorList } from '../SelectorList'
 import { TopoJson } from '../TopoJson'
+import YearSelector, { readable } from '../YearSelector'
 import { REGION_FOR } from '../appSlice'
 import { RootState } from '../store'
 import editorCss from './Editor.module.css'
@@ -50,6 +54,27 @@ function Editor() {
         mapId ?? skipToken
     )
     const map = useSelector((state: RootState) => state.editor.map)
+    const selection = isUninitialized ? undefined : selectedMapVisualization
+
+    const [chosenYear, setChosenYear] = useState<{ mapId: number; year: Interval }>()
+    const years = selection
+        ? selection.date_ranges_by_source[getDefaultSource(selection)] ?? []
+        : []
+    const chosen = chosenYear?.mapId === selection?.id ? chosenYear?.year : undefined
+    const year =
+        chosen && years.some((y) => y.equals(chosen))
+            ? chosen
+            : selection && getDefaultDateRange(selection)
+
+    const label = (item: MapVisualization) =>
+        item.id === selection?.id && year && years.length === 1 ? (
+            <>
+                <span>{item.displayName}</span>
+                <span className={dataSelectorCss.year}>{readable(year)}</span>
+            </>
+        ) : (
+            item.displayName
+        )
 
     useEffect(() => {
         const region =
@@ -60,6 +85,7 @@ function Editor() {
             USA: '/usa.json',
             World: '/world.json',
             EssexMassachusetts: '/essex-ma-towns.json',
+            WorldAdm1: '/adm1-topo.json',
         }[region]
         json<TopoJson>(file).then((topoJson) => {
             if (topoJson) {
@@ -90,7 +116,21 @@ function Editor() {
                             selectedId={mapId}
                             onClick={(clickedMap) => dispatch(clickMapVisualization(clickedMap))}
                             id={(map) => map.id}
-                            label={(map) => map.displayName}
+                            label={label}
+                            selectedDetail={
+                                selection &&
+                                year &&
+                                years.length > 1 && (
+                                    <YearSelector
+                                        id={selection.id.toString()}
+                                        years={years}
+                                        selectedYear={year}
+                                        onChange={(newYear) =>
+                                            setChosenYear({ mapId: selection.id, year: newYear })
+                                        }
+                                    />
+                                )
+                            }
                         />
                     ) : (
                         <EmptySelectorList />
@@ -124,7 +164,8 @@ function Editor() {
                 {map && tab && tabs && (
                     <EditorMap
                         map={map}
-                        selection={isUninitialized ? undefined : selectedMapVisualization}
+                        selection={selection}
+                        year={year}
                         detailedView
                         isNormalized={isNormalized}
                         tab={tab}

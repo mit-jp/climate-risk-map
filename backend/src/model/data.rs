@@ -1,15 +1,15 @@
-use chrono::NaiveDate;
-use derivative::Derivative;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use std::hash::{Hash, Hasher};
+use time::Date;
 
 #[derive(Debug, FromRow, Serialize)]
 pub struct Percentile {
     pub dataset: i32,
     pub dataset_name: String,
     pub source: i32,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
     pub percent_rank: Option<f64>,
     pub value: Option<f64>,
     pub units: String,
@@ -21,22 +21,49 @@ pub struct Percentile {
 pub struct Data {
     pub id: i64,
     pub source: i32,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
     pub value: f64,
 }
 
-#[derive(Derivative)]
-#[derivative(Eq, PartialEq, Hash, Debug)]
+/// Equality and hashing ignore `value`, so two rows for the same place and
+/// dates count as duplicates whatever their values.
+#[derive(Debug)]
 pub struct Creator {
     pub id: i64,
     pub geography_type: i32,
     pub source: i32,
     pub dataset: i32,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
-    #[derivative(Hash = "ignore", PartialEq = "ignore")]
+    pub start_date: Date,
+    pub end_date: Date,
     pub value: f64,
+}
+
+impl Creator {
+    fn key(&self) -> (i64, i32, i32, i32, Date, Date) {
+        (
+            self.id,
+            self.geography_type,
+            self.source,
+            self.dataset,
+            self.start_date,
+            self.end_date,
+        )
+    }
+}
+
+impl PartialEq for Creator {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Creator {}
+
+impl Hash for Creator {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
+    }
 }
 
 impl Creator {
@@ -53,15 +80,34 @@ impl Creator {
     }
 }
 
-#[derive(Derivative, Serialize)]
-#[derivative(Eq, PartialEq, Hash, Debug)]
+/// Equality and hashing ignore `value`, like [`Creator`].
+#[derive(Debug, Serialize)]
 pub struct Parsed {
     pub dataset: String,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
     pub id: i64,
-    #[derivative(Hash = "ignore", PartialEq = "ignore")]
     pub value: f64,
+}
+
+impl Parsed {
+    fn key(&self) -> (&str, Date, Date, i64) {
+        (&self.dataset, self.start_date, self.end_date, self.id)
+    }
+}
+
+impl PartialEq for Parsed {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Parsed {}
+
+impl Hash for Parsed {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
+    }
 }
 
 #[derive(FromRow, Deserialize, Serialize)]
@@ -74,13 +120,13 @@ pub struct Simple {
 pub struct DeleteInfo {
     pub dataset: i32,
     pub source: i32,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 #[derive(FromRow, Deserialize, Serialize)]
 pub struct SourceAndDate {
     pub source: i32,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
 }

@@ -3,13 +3,13 @@ use crate::controller::csv_converter;
 use crate::model::data::SourceAndDate;
 use actix_web::delete;
 use actix_web::{get, web, HttpResponse, Responder};
-use chrono::NaiveDate;
 use serde::Deserialize;
+use time::Date;
 
 pub fn init(cfg: &mut web::ServiceConfig) {
     cfg.service(get_by_dataset);
     cfg.service(get_percentiles);
-    cfg.service(get_state_percentiles);
+    cfg.service(get_percentiles_within_parent);
     cfg.service(get_by_map_visualization);
 }
 
@@ -20,8 +20,8 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
 #[derive(Deserialize, Debug)]
 struct Info {
     source: i32,
-    start_date: NaiveDate,
-    end_date: NaiveDate,
+    start_date: Date,
+    end_date: Date,
 }
 
 #[derive(Deserialize)]
@@ -105,15 +105,15 @@ async fn get_percentiles(
     }
 }
 
-#[get("/state_percentile")]
-async fn get_state_percentiles(
+#[get("/percentile-within-parent")]
+async fn get_percentiles_within_parent(
     info: web::Query<PercentileInfo>,
     app_state: web::Data<AppState<'_>>,
 ) -> impl Responder {
     let data = app_state
         .database
         .data
-        .state_percentile(info.into_inner())
+        .percentile_within_parent(info.into_inner())
         .await;
 
     match data {

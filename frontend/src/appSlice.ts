@@ -13,7 +13,6 @@ import {
     MapVisualization,
     MapVisualizationId,
 } from './MapVisualization'
-import { State } from './States'
 import { RootState } from './store'
 import { TopoJson } from './TopoJson'
 import { WaterwayValue } from './WaterwayType'
@@ -30,12 +29,13 @@ export type OverlayName =
     | 'Critical water habitats'
     | 'Endangered species'
 export type Overlay = { topoJson?: TopoJson; shouldShow: boolean }
-export type Region = 'USA' | 'World' | 'EssexMassachusetts'
+export type Region = 'USA' | 'World' | 'EssexMassachusetts' | 'WorldAdm1'
 export const REGION_FOR: Record<GeographyType, Region> = {
     [GeographyType.USACounty]: 'USA',
     [GeographyType.World]: 'World',
     [GeographyType.USAState]: 'USA',
     [GeographyType.USACity]: 'EssexMassachusetts',
+    [GeographyType.WorldAdm1]: 'WorldAdm1',
 }
 export type GeoMap = {
     topoJson: TopoJson
@@ -52,7 +52,7 @@ export type GeoId = number
  * @param countyId the county id (or FIPS code)
  * @returns the state id
  */
-export const stateId = (countyId: number): State => Math.floor(countyId / 1000) as State
+export const stateId = (countyId: GeoId): GeoId => Math.floor(countyId / 1000)
 
 interface AppState {
     readonly region: Region
@@ -82,7 +82,7 @@ const initialState: AppState = {
         'Endangered species': { shouldShow: false },
     },
     tab: undefined,
-    mapSelections: { USA: {}, World: {}, EssexMassachusetts: {} },
+    mapSelections: { USA: {}, World: {}, EssexMassachusetts: {}, WorldAdm1: {} },
     dataWeights: {},
     zoomTo: undefined,
     detailedView: true,
@@ -202,7 +202,8 @@ export const appSlice = createSlice({
                             : payload
                     break
                 }
-                case 'EssexMassachusetts': {
+                case 'EssexMassachusetts':
+                case 'WorldAdm1': {
                     // Don't zoom in or out.
                     break
                 }
@@ -284,6 +285,7 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
         USA: 'states',
         World: 'countries',
         EssexMassachusetts: 'cities',
+        WorldAdm1: 'regions',
     }[map.region]
     const objects = map.topoJson.objects[objectName]
     const features = feature(
@@ -299,7 +301,7 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
     // topoJson country id: "012", country id: 12
     // topoJson state id: "01", state id: 1
     // topoJson city id: "01260", city id: 1260
-    const idLength = { USA: 2, World: 3, EssexMassachusetts: 10 }[map.region]
+    const idLength = { USA: 2, World: 3, EssexMassachusetts: 10, WorldAdm1: 1 }[map.region]
     const zoomToId = String(zoomTo).padStart(idLength, '0')
 
     const bounds = geoPath().bounds(features[zoomToId])

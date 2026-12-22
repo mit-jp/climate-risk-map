@@ -9,6 +9,15 @@ pub struct Named {
     pub geography_type: String,
 }
 
+/// The name of a single geography, such as a county or a nation, and of its parent
+/// geography (a county's state), if it has one.
+#[derive(FromRow, Serialize, Debug, PartialEq)]
+pub struct GeoName {
+    pub id: i64,
+    pub name: String,
+    pub parent_name: Option<String>,
+}
+
 #[derive(FromRow, PartialEq, Eq, Hash, Debug, Display, Serialize)]
 #[display(fmt = "GeoId(id: {id}, geography_type: {geography_type})")]
 pub struct GeoId {
@@ -26,4 +35,12 @@ pub struct State {
 pub struct County {
     pub id: i64,
     pub name: String,
+}
+
+#[derive(FromRow, Serialize, Debug, PartialEq, Eq, Clone)]
+pub struct CountyVintageRange {
+    pub id: i64,
+    pub name: String,
+    pub since: Option<i16>,
+    pub until: Option<i16>,
 }

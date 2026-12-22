@@ -24,6 +24,8 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
     const validColumns = csv.meta?.fields ?? []
     return (
         validColumns.includes(metadata.idColumn) &&
+        validColumns.includes(metadata.startDateColumn) &&
+        (metadata.endDateColumn === '' || validColumns.includes(metadata.endDateColumn)) &&
         metadata.datasets.length > 0 &&
         (typeof metadata.source === 'number' ||
             (metadata.source.description.length > 0 &&
@@ -114,13 +116,43 @@ function Error({
                 return <p>Invalid metadata: {e.info}</p>
             case 'MissingFile':
                 return <p>Missing file</p>
+            case 'FileTooLarge':
+                return <p>The file is too large. The limit is 50 MB.</p>
             case 'Internal':
                 return <p>Something went wrong on the server. Contact an admin.</p>
-            case 'InvalidYear':
+            case 'InvalidDate':
                 return (
                     <p>
-                        Invalid year {e.info.year} on row {e.info.row}
+                        Invalid date &quot;{e.info.value}&quot; in column {e.info.column} on row{' '}
+                        {e.info.row}. Use a year (2021), a month (2021-03), or a date (2021-03-15),
+                        without a time of day.
                     </p>
+                )
+            case 'EndBeforeStart':
+                return (
+                    <p>
+                        End date {e.info.end_date} is before start date {e.info.start_date} on row{' '}
+                        {e.info.row}
+                    </p>
+                )
+            case 'MixedCountyVintages':
+                return (
+                    <>
+                        <p>
+                            Counties change over time, and column {e.info.dataset} has both an old
+                            county and a newer one for {e.info.start_date} to {e.info.end_date}:
+                        </p>
+                        <ul>
+                            <li>
+                                {e.info.earlier.name} ({e.info.earlier.id}), which was a county
+                                until {e.info.earlier.until}
+                            </li>
+                            <li>
+                                {e.info.later.name} ({e.info.later.id}), which has been a county
+                                since {e.info.later.since}
+                            </li>
+                        </ul>
+                    </>
                 )
             default: {
                 const exhaustiveCheck: never = e
@@ -197,7 +229,7 @@ function Uploader() {
                         <CsvPreview
                             csv={csv}
                             idColumn={metadata.idColumn}
-                            dateColumn={metadata.dateColumn}
+                            dateColumns={[metadata.startDateColumn, metadata.endDateColumn]}
                             dataColumns={dataColumns}
                         />
                     </>
@@ -207,7 +239,8 @@ function Uploader() {
                         freeColumns={metadata.freeColumns}
                         geographyType={metadata.geographyType}
                         idColumn={metadata.idColumn}
-                        dateColumn={metadata.dateColumn}
+                        startDateColumn={metadata.startDateColumn}
+                        endDateColumn={metadata.endDateColumn}
                         source={metadata.source}
                         datasets={metadata.datasets}
                         geographyTypes={geographyTypes}

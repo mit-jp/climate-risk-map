@@ -24,7 +24,8 @@ interface UploaderState {
     readonly csv?: Papa.ParseResult<any>
     readonly geographyType: number
     readonly idColumn: string
-    readonly dateColumn: string
+    readonly startDateColumn: string
+    readonly endDateColumn: string
     readonly datasets: Dataset[]
     readonly source: NewSource | DataSource
 }
@@ -35,14 +36,15 @@ const initialState: UploaderState = {
     datasets: [],
     geographyType: 1,
     idColumn: '',
-    dateColumn: '',
+    startDateColumn: '',
+    endDateColumn: '',
     source: emptySource,
 }
 
 const findColumn = (
     columns: string[] | undefined,
     preferredNames: string[],
-    preferredIndex: number
+    preferredIndex?: number
 ): string | undefined => {
     if (!columns) {
         return undefined
@@ -51,7 +53,7 @@ const findColumn = (
     if (preferredName) {
         return preferredName
     }
-    if (columns[preferredIndex]) {
+    if (preferredIndex !== undefined && columns[preferredIndex]) {
         return columns[preferredIndex]
     }
     return undefined
@@ -60,22 +62,27 @@ const generateDataColumns = (datasets: Dataset[]) => datasets.map((d) => d.colum
 
 const findFreeColumns = (
     idColumn: string,
-    dateColumn: string,
+    dateColumns: string[],
     columns: string[],
     dataColumns: string[]
 ): string[] => {
     if (columns.length === 0) {
         return []
     }
-    const usedColumns: (string | undefined)[] = [idColumn, dateColumn, ...dataColumns]
+    const usedColumns: (string | undefined)[] = [idColumn, ...dateColumns, ...dataColumns]
     const freeColumns = columns.filter((c) => !usedColumns.includes(c))
     return freeColumns
 }
 
 const generateNextColumn = (state: UploaderState): string | undefined => {
-    const { idColumn, dateColumn, datasets, csv } = state
+    const { idColumn, startDateColumn, endDateColumn, datasets, csv } = state
     const dataColumns = generateDataColumns(datasets)
-    const freeColumns = findFreeColumns(idColumn, dateColumn, csv?.meta?.fields ?? [], dataColumns)
+    const freeColumns = findFreeColumns(
+        idColumn,
+        [startDateColumn, endDateColumn],
+        csv?.meta?.fields ?? [],
+        dataColumns
+    )
     if (freeColumns.length === 0) {
         return undefined
     }
@@ -100,7 +107,8 @@ const generateMetadata = (
     datasets: Dataset[],
     geographyType: number,
     idColumn: string,
-    dateColumn: string,
+    startDateColumn: string,
+    endDateColumn: string,
     source: NewSource | DataSource,
     columns: string[] | undefined
 ): FormData | undefined => {
@@ -108,12 +116,18 @@ const generateMetadata = (
         return undefined
     }
     const dataColumns = generateDataColumns(datasets)
-    const freeColumns = findFreeColumns(idColumn, dateColumn, columns, dataColumns)
+    const freeColumns = findFreeColumns(
+        idColumn,
+        [startDateColumn, endDateColumn],
+        columns,
+        dataColumns
+    )
     return {
         datasets,
         geographyType,
         idColumn,
-        dateColumn,
+        startDateColumn,
+        endDateColumn,
         source,
         columns,
         freeColumns,
@@ -132,7 +146,9 @@ export const uploaderSlice = createSlice({
                     ['id', 'geo_id', 'county_id', 'state_id', 'country_id'],
                     0
                 ) ?? ''
-            state.dateColumn = findColumn(state.csv.meta.fields, ['date', 'year'], 1) ?? ''
+            state.startDateColumn =
+                findColumn(state.csv.meta.fields, ['start_date', 'start', 'date', 'year'], 1) ?? ''
+            state.endDateColumn = findColumn(state.csv.meta.fields, ['end_date', 'end']) ?? ''
             const dataset = generateNextDataset(state)
             if (dataset) {
                 state.datasets = [dataset]
@@ -150,8 +166,11 @@ export const uploaderSlice = createSlice({
         setIdColumn: (state, { payload }: { payload: string }) => {
             state.idColumn = payload
         },
-        setDateColumn: (state, { payload }: { payload: string }) => {
-            state.dateColumn = payload
+        setStartDateColumn: (state, { payload }: { payload: string }) => {
+            state.startDateColumn = payload
+        },
+        setEndDateColumn: (state, { payload }: { payload: string }) => {
+            state.endDateColumn = payload
         },
         setSourceName: (state, { payload }: { payload: string }) => {
             state.source.name = payload
@@ -196,7 +215,8 @@ export const {
     createDataset,
     setGeographyType,
     setIdColumn,
-    setDateColumn,
+    setStartDateColumn,
+    setEndDateColumn,
     setSourceName,
     setSourceLink,
     setSourceDescription,
@@ -218,7 +238,8 @@ export const selectMetadata = createSelector(
     (state: RootState) => state.uploader.datasets,
     (state: RootState) => state.uploader.geographyType,
     (state: RootState) => state.uploader.idColumn,
-    (state: RootState) => state.uploader.dateColumn,
+    (state: RootState) => state.uploader.startDateColumn,
+    (state: RootState) => state.uploader.endDateColumn,
     (state: RootState) => state.uploader.source,
     (state: RootState) => state.uploader.csv?.meta?.fields,
     generateMetadata
