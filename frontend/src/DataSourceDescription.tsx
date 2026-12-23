@@ -1,6 +1,7 @@
 import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
 import { ExpandMore } from '@mui/icons-material'
 import css from './DataDescription.module.css'
+import DescriptionText from './DescriptionText'
 import { DataSource } from './MapVisualization'
 
 function DataSourceDescription({ dataSource }: { dataSource: DataSource }) {
@@ -22,7 +23,7 @@ function DataSourceDescription({ dataSource }: { dataSource: DataSource }) {
                     About the {dataSource.name} dataset
                 </AccordionSummary>
                 <AccordionDetails>
-                    <p>{dataSource.description}</p>
+                    <DescriptionText text={dataSource.description} />
                     <p>
                         <a href={dataSource.link}>{dataSource.name} website</a>
                     </p>
