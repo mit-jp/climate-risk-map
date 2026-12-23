@@ -21,7 +21,7 @@ import {
 } from './MapVisualization'
 import { changeWeight, selectSelections, setMapSelections } from './appSlice'
 import { RootState, store } from './store'
-import { readable } from './YearSelector'
+import { needsDates, readable } from './YearSelector'
 
 const multipleChecked = (selections: MapSelection[]) => {
     return selections.length > 1
@@ -62,7 +62,14 @@ const checkBox = (
                     <div className={css.labelMulti}>
                         {map.displayName}
                         {selection && (
-                            <div className={css.year}>{readable(selection.dateRange)}</div>
+                            <div className={css.year}>
+                                {readable(
+                                    selection.dateRange,
+                                    needsDates(
+                                        map.date_ranges_by_source[selection.dataSource] ?? []
+                                    )
+                                )}
+                            </div>
                         )}
                     </div>
                 }
