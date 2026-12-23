@@ -40,18 +40,4 @@ impl<'c> Table<'c, Collection> {
         .execute(&*self.pool)
         .await
     }
-
-    pub async fn delete_by_dataset(&self, dataset: i32) -> Result<PgQueryResult, sqlx::Error> {
-        sqlx::query!(
-            "
-            DELETE FROM map_visualization_collection
-            USING map_visualization
-            WHERE map_visualization_collection.map_visualization = map_visualization.id
-            AND map_visualization.dataset = $1
-            ",
-            dataset
-        )
-        .execute(&*self.pool)
-        .await
-    }
 }

@@ -10,10 +10,10 @@ impl<'c> Table<'c, dataset::Dataset> {
         sqlx::query_as!(
             Dataset,
             "
-            SELECT *
+            SELECT id, short_name, name, description, geography_type, units
             FROM dataset
-            WHERE short_name = ANY($1)
-            OR name = ANY($2)
+            WHERE (short_name = ANY($1) OR name = ANY($2))
+            AND deleted_at IS NULL
             ",
             &datasets
                 .iter()
@@ -57,7 +57,7 @@ impl<'c> Table<'c, dataset::Dataset> {
             "
             SELECT id, short_name, name, description, units, geography_type
             FROM dataset
-            WHERE id = $1
+            WHERE id = $1 AND deleted_at IS NULL
             ",
             id
         )
@@ -71,6 +71,7 @@ impl<'c> Table<'c, dataset::Dataset> {
             "
             SELECT id, short_name, name, description, units, geography_type
             FROM dataset
+            WHERE deleted_at IS NULL
             ORDER BY id
             "
         )
@@ -84,6 +85,7 @@ impl<'c> Table<'c, dataset::Dataset> {
             "
             SELECT id, short_name, name, description, units, geography_type
             FROM dataset
+            WHERE deleted_at IS NULL
             ORDER BY id
             LIMIT 1
             "
@@ -98,7 +100,7 @@ impl<'c> Table<'c, dataset::Dataset> {
             "
             INSERT INTO dataset (short_name, name, description, units, geography_type)
             VALUES ($1, $2, $3, $4, $5)
-            RETURNING *
+            RETURNING id, short_name, name, description, geography_type, units
             ",
             dataset.short_name,
             dataset.name,
@@ -110,9 +112,23 @@ impl<'c> Table<'c, dataset::Dataset> {
         .await
     }
 
+    /// Marks the dataset deleted. Its data and maps stay as they are and are
+    /// hidden with it, so restoring it brings everything back.
     pub async fn delete(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
-        sqlx::query!("DELETE FROM dataset WHERE id = $1", id)
-            .execute(&*self.pool)
-            .await
+        sqlx::query!(
+            "UPDATE dataset SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
+            id
+        )
+        .execute(&*self.pool)
+        .await
+    }
+
+    pub async fn restore(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
+        sqlx::query!(
+            "UPDATE dataset SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL",
+            id
+        )
+        .execute(&*self.pool)
+        .await
     }
 }

@@ -4,15 +4,27 @@ use sqlx::postgres::PgQueryResult;
 
 impl<'c> Table<'c, DataSource> {
     pub async fn all(&self) -> Result<Vec<DataSource>, sqlx::Error> {
-        sqlx::query_as!(DataSource, "SELECT * FROM data_source ORDER BY id")
-            .fetch_all(&*self.pool)
-            .await
+        sqlx::query_as!(
+            DataSource,
+            "
+            SELECT id, name, description, link
+            FROM data_source
+            WHERE deleted_at IS NULL
+            ORDER BY id
+            "
+        )
+        .fetch_all(&*self.pool)
+        .await
     }
 
     pub async fn by_name(&self, name: &str) -> Result<Option<DataSource>, sqlx::Error> {
         sqlx::query_as!(
             DataSource,
-            "SELECT * FROM data_source WHERE name = $1",
+            "
+            SELECT id, name, description, link
+            FROM data_source
+            WHERE name = $1 AND deleted_at IS NULL
+            ",
             name
         )
         .fetch_optional(&*self.pool)
@@ -27,6 +39,7 @@ impl<'c> Table<'c, DataSource> {
             FROM data, data_source
             WHERE dataset = $1
             AND data_source.id = data.source
+            AND data_source.deleted_at IS NULL
             ",
             id
         )
@@ -71,20 +84,23 @@ impl<'c> Table<'c, DataSource> {
         .await;
     }
 
-    pub async fn delete_cascading(&self, id: i32) -> Result<(), sqlx::Error> {
-        let mut transaction = self.pool.begin().await?;
+    /// Marks the source deleted. Its data and the maps that default to it
+    /// keep pointing at it, so restoring it brings everything back.
+    pub async fn delete(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
         sqlx::query!(
-            "UPDATE map_visualization SET default_source = NULL WHERE default_source = $1",
+            "UPDATE data_source SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
             id
         )
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query!("DELETE FROM data WHERE source = $1", id)
-            .execute(&mut *transaction)
-            .await?;
-        sqlx::query!("DELETE FROM data_source WHERE id = $1", id)
-            .execute(&mut *transaction)
-            .await?;
-        transaction.commit().await
+        .execute(&*self.pool)
+        .await
+    }
+
+    pub async fn restore(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
+        sqlx::query!(
+            "UPDATE data_source SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL",
+            id
+        )
+        .execute(&*self.pool)
+        .await
     }
 }

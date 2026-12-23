@@ -1,6 +1,6 @@
 use super::AppState;
 use crate::model::dataset::Diff;
-use actix_web::{delete, get, patch, web, HttpResponse, Responder};
+use actix_web::{delete, get, patch, post, web, HttpResponse, Responder};
 use derive_more::Display;
 use log::error;
 
@@ -12,6 +12,7 @@ pub fn init(cfg: &mut web::ServiceConfig) {
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
     cfg.service(update);
     cfg.service(delete);
+    cfg.service(restore);
 }
 
 #[patch("/dataset")]
@@ -46,27 +47,19 @@ async fn get_all(app_state: web::Data<AppState<'_>>) -> impl Responder {
 
 #[delete("/dataset/{id}")]
 async fn delete(id: web::Path<i32>, app_state: web::Data<AppState<'_>>) -> Result<String, Error> {
-    let id = id.into_inner();
     app_state
         .database
-        .map_visualization_collection
-        .delete_by_dataset(id)
+        .dataset
+        .delete(id.into_inner())
         .await
         .map_err(Error)?;
-    app_state
-        .database
-        .map_visualization
-        .delete_by_dataset(id)
-        .await
-        .map_err(Error)?;
-    app_state
-        .database
-        .data
-        .delete_by_dataset(id)
-        .await
-        .map_err(Error)?;
-    app_state.database.dataset.delete(id).await.map_err(Error)?;
     Ok("deleted".to_string())
+}
+
+#[post("/dataset/{id}/restore")]
+async fn restore(id: web::Path<i32>, app_state: web::Data<AppState<'_>>) -> HttpResponse {
+    let result = app_state.database.dataset.restore(id.into_inner()).await;
+    super::restored(result, "dataset")
 }
 
 #[derive(Debug, Display)]
