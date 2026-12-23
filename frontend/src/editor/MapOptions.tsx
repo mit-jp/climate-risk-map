@@ -47,6 +47,24 @@ function ColorSwatch({ color }: { color: string }) {
     )
 }
 
+function InvertNormalizedCheckbox({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    const [updateMap] = useUpdateMapVisualizationMutation()
+
+    return (
+        <FormControlLabel
+            control={
+                <Checkbox
+                    checked={mapVisualization.invert_normalized}
+                    onChange={(_, invertNormalized) =>
+                        updateMap({ ...mapVisualization, invert_normalized: invertNormalized })
+                    }
+                />
+            }
+            label="Lower values mean higher risk"
+        />
+    )
+}
+
 function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
     const { data: scales } = useGetScaleTypesQuery(undefined)
@@ -183,20 +201,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                 </>
             )}
 
-            <FormControlLabel
-                control={
-                    <Checkbox
-                        checked={mapVisualization.invert_normalized}
-                        onChange={(_, invertNormalized) =>
-                            updateMap({
-                                ...mapVisualization,
-                                invert_normalized: invertNormalized,
-                            })
-                        }
-                    />
-                }
-                label="Lower values mean higher risk"
-            />
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
 
             <FormControl component="fieldset">
                 <FormLabel component="legend">Formatter</FormLabel>
@@ -373,6 +378,14 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     </RadioGroup>
                 )}
             </FormControl>
+        </form>
+    )
+}
+
+export function NormalizedMapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    return (
+        <form id={css.mapOptions}>
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
         </form>
     )
 }
