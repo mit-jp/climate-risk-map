@@ -145,7 +145,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                         }
                     />
                 }
-                label="Lower values mean higher risk (combined maps)"
+                label="Lower values mean higher risk"
             />
 
             <FormControl component="fieldset">
