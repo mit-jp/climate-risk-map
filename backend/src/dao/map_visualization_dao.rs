@@ -1,10 +1,7 @@
-use super::Table;
+use super::{lists_each_once_and_keeps, ReorderError, Table};
 use crate::model::map_visualization::{Creator, MapVisualization, Patch};
 use derive_more::Display;
 use sqlx::postgres::PgQueryResult;
-
-/// PostgreSQL SQLSTATE for `foreign_key_violation`.
-const FOREIGN_KEY_VIOLATION: &str = "23503";
 
 #[derive(Debug, Display)]
 pub enum DeleteError {
@@ -69,15 +66,18 @@ macro_rules! select {
                 scale_type.name as "scale_type_name!",
                 scale_type.id as "scale_type_id!",
                 
-                map_visualization_collection.category as "data_tab?",
-                COALESCE(map_visualization_collection.order, int2(0)) as "order!"
+                subcategory.category as "data_tab?",
+                row_number() OVER (
+                    PARTITION BY subcategory.category
+                    ORDER BY subcategory."order", map."order", map.id
+                )::int2 as "order!"
                 FROM map_visualization AS map
                 INNER JOIN dataset ON map.dataset = dataset.id
                 INNER JOIN color_palette ON map.color_palette = color_palette.id
                 INNER JOIN scale_type ON map.scale_type = scale_type.id
             "#
             + $join_type
-            + " map_visualization_collection ON map.id = map_visualization_collection.map_visualization"
+            + " subcategory ON map.subcategory = subcategory.id"
             $( + " WHERE dataset.geography_type = $1", $geography_type)?
             $( + " WHERE map.id = $1", $id)?
             $( + " WHERE map.dataset = $1", $dataset)?
@@ -115,28 +115,26 @@ impl<'c> Table<'c, MapVisualization> {
             "UPDATE map_visualization
             SET dataset = $1,
                 map_type = $2,
-                subcategory = $3,
-                name = $4,
-                legend_ticks = $5,
-                color_palette = $6,
-                reverse_scale = $7,
-                invert_normalized = $8,
-                scale_type = $9,
-                show_pdf = $10,
-                default_start_date = $11,
-                default_end_date = $12,
-                default_source = $13,
-                formatter_type = $14,
-                legend_formatter_type = $15,
-                decimals = $16,
-                legend_decimals = $17,
-                color_domain = $18,
-                pdf_domain = $19,
-                bubble_color = $20
-            WHERE id = $21",
+                name = $3,
+                legend_ticks = $4,
+                color_palette = $5,
+                reverse_scale = $6,
+                invert_normalized = $7,
+                scale_type = $8,
+                show_pdf = $9,
+                default_start_date = $10,
+                default_end_date = $11,
+                default_source = $12,
+                formatter_type = $13,
+                legend_formatter_type = $14,
+                decimals = $15,
+                legend_decimals = $16,
+                color_domain = $17,
+                pdf_domain = $18,
+                bubble_color = $19
+            WHERE id = $20",
             patch.dataset,
             patch.map_type,
-            patch.subcategory,
             patch.name,
             patch.legend_ticks,
             patch.color_palette_id,
@@ -178,20 +176,112 @@ impl<'c> Table<'c, MapVisualization> {
     }
 
     pub async fn delete(&self, id: i32) -> Result<(), DeleteError> {
-        sqlx::query!("DELETE FROM map_visualization WHERE id = $1", id)
-            .execute(&*self.pool)
-            .await
-            .map_err(|e| match &e {
-                // The only foreign key referencing map_visualization is the
-                // collection table, so a violation means the map is published.
-                sqlx::Error::Database(db)
-                    if db.code().as_deref() == Some(FOREIGN_KEY_VIOLATION) =>
-                {
-                    DeleteError::Published(id)
-                }
-                _ => DeleteError::Database(e),
-            })?;
+        let deleted = sqlx::query!(
+            "DELETE FROM map_visualization WHERE id = $1 AND subcategory IS NULL",
+            id
+        )
+        .execute(&*self.pool)
+        .await
+        .map_err(DeleteError::Database)?;
+        let still_exists = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM map_visualization WHERE id = $1) AS "exists!""#,
+            id
+        )
+        .fetch_one(&*self.pool)
+        .await
+        .map_err(DeleteError::Database)?;
+        if deleted.rows_affected() == 0 && still_exists {
+            return Err(DeleteError::Published(id));
+        }
         Ok(())
+    }
+
+    /// Makes `ids` the subcategory's maps, in that order. A map listed here
+    /// that is a draft or belongs to another subcategory moves into this one.
+    pub async fn reorder(&self, subcategory: i32, ids: &[i32]) -> Result<(), ReorderError> {
+        let mut transaction = self.pool.begin().await?;
+        let subcategory_exists = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM subcategory WHERE id = $1) AS "exists!""#,
+            subcategory
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        let current = sqlx::query_scalar!(
+            "SELECT id FROM map_visualization WHERE subcategory = $1",
+            subcategory
+        )
+        .fetch_all(&mut *transaction)
+        .await?;
+        let existing =
+            sqlx::query_scalar!("SELECT id FROM map_visualization WHERE id = ANY($1)", ids)
+                .fetch_all(&mut *transaction)
+                .await?;
+        if !subcategory_exists || !lists_each_once_and_keeps(ids, existing, &current) {
+            return Err(ReorderError::Mismatch);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE map_visualization
+            SET subcategory = $1, "order" = submitted.position::int
+            FROM unnest($2::int[]) WITH ORDINALITY AS submitted (id, position)
+            WHERE map_visualization.id = submitted.id
+            "#,
+            subcategory,
+            ids
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Puts the map at the end of the tab's untitled subcategory, creating
+    /// that subcategory if the tab doesn't have one.
+    pub async fn publish(&self, id: i32, category: i32) -> Result<(), sqlx::Error> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!(
+            r#"
+            INSERT INTO subcategory (category, name, "order")
+            SELECT $1, NULL, COALESCE(MAX("order"), 0) + 1
+            FROM subcategory
+            WHERE category = $1
+            HAVING NOT EXISTS (
+                SELECT 1 FROM subcategory WHERE category = $1 AND name IS NULL
+            )
+            "#,
+            category
+        )
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query!(
+            r#"
+            UPDATE map_visualization
+            SET subcategory = untitled.id,
+                "order" = (
+                    SELECT COALESCE(MAX("order"), 0) + 1
+                    FROM map_visualization
+                    WHERE subcategory = untitled.id
+                )
+            FROM subcategory AS untitled
+            WHERE untitled.category = $2
+                AND untitled.name IS NULL
+                AND map_visualization.id = $1
+            "#,
+            id,
+            category
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await
+    }
+
+    pub async fn unpublish(&self, id: i32) -> Result<PgQueryResult, sqlx::Error> {
+        sqlx::query!(
+            r#"UPDATE map_visualization SET subcategory = NULL, "order" = NULL WHERE id = $1"#,
+            id
+        )
+        .execute(&*self.pool)
+        .await
     }
 
     pub async fn delete_by_dataset(&self, dataset_id: i32) -> Result<PgQueryResult, sqlx::Error> {

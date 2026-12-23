@@ -173,7 +173,9 @@ function Editor() {
                     />
                 )}
                 {selection && isNormalized && <NormalizedMapOptions mapVisualization={selection} />}
-                {selection && !isNormalized && <MapOptions mapVisualization={selection} />}
+                {selection && !isNormalized && tab && maps && (
+                    <MapOptions mapVisualization={selection} tab={tab} tabMaps={maps} />
+                )}
                 {!selection && <EmptyMapOptions />}
             </div>
         </>

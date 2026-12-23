@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { rest } from 'msw'
 import { setupServer } from 'msw/node'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -69,7 +69,9 @@ const server = setupServer(
     rest.get('/api/data-category', (_, res, ctx) =>
         res(ctx.json([{ id: 9, name: 'health', normalized: false }]))
     ),
-    rest.get('/api/subcategory', (_, res, ctx) => res(ctx.json([{ id: 1, name: 'air' }]))),
+    rest.get('/api/subcategory', (_, res, ctx) =>
+        res(ctx.json([{ id: 1, category: 9, name: null, order: 1 }]))
+    ),
     rest.get('/api/map-visualization/71/data', (_, res, ctx) => res(ctx.text('id,value\n1,1'))),
     rest.get('*.json', (_, res, ctx) => res(ctx.json(jsonFile))),
     rest.get('/api/data/:id', (_, res, ctx) => res(ctx.text('state_id,county_id,value'))),
@@ -92,9 +94,9 @@ test('It shows header and loads data selector', async () => {
     )
     expect(screen.getByRole('heading', { level: 1, name: /STRESS Platform/i })).toBeInTheDocument()
     // map title, data selector, and description expander all have the same text
-    expect(
-        await screen.findAllByText(/Exposure to airborne particulate matter/i, undefined, {
-            timeout: 20_000,
-        })
-    ).toHaveLength(3)
+    await waitFor(
+        () =>
+            expect(screen.getAllByText(/Exposure to airborne particulate matter/i)).toHaveLength(3),
+        { timeout: 20_000 }
+    )
 }, 20_000)
