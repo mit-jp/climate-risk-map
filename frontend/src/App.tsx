@@ -3,6 +3,7 @@ import Home from './Home'
 import DataSourceEditor from './editor/DataSourceEditor'
 import DatasetEditor from './editor/DatasetEditor'
 import Editor from './editor/Editor'
+import SubcategoryEditor from './editor/SubcategoryEditor'
 import ReportCard from './report-card/ReportCard'
 import Uploader from './uploader/Uploader'
 
@@ -17,6 +18,7 @@ function App() {
                 <Route path="/editor/:tabId" element={<Editor />} />
                 <Route path="/dataset-editor" element={<DatasetEditor />} />
                 <Route path="/data-source-editor" element={<DataSourceEditor />} />
+                <Route path="/subcategory-editor" element={<SubcategoryEditor />} />
                 <Route path="/" element={<Home />} />
                 <Route path="/:tabId" element={<Home />} />
                 <Route path="/:tabId/:region" element={<Home />} />

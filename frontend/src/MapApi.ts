@@ -1,4 +1,4 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { FetchBaseQueryError, createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { DSVParsedArray, autoType, csv as loadCsv } from 'd3'
 import { Map } from 'immutable'
 import { Dataset, DatasetPatch } from './Dataset'
@@ -62,6 +62,15 @@ export type PercentileQueryParams = {
 export type Subcategory = {
     id: number
     name: string
+}
+
+/** The subcategory a 409 response names: the one that already has the name asked for. */
+export function conflictingSubcategory(
+    result: { data: unknown } | { error: unknown }
+): Subcategory | undefined {
+    if ('data' in result) return undefined
+    const error = result.error as FetchBaseQueryError
+    return error.status === 409 ? (error.data as Subcategory) : undefined
 }
 
 export type PercentileRow = {
@@ -372,6 +381,30 @@ export const mapApi = createApi({
             query: () => 'subcategory',
             providesTags: ['Subcategory'],
         }),
+        createSubcategory: builder.mutation<Subcategory, Pick<Subcategory, 'name'>>({
+            query: (subcategory) => ({
+                url: 'editor/subcategory',
+                method: 'POST',
+                body: subcategory,
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
+        renameSubcategory: builder.mutation<Subcategory, Subcategory>({
+            query: ({ id, name }) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'PATCH',
+                body: { name },
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
+        deleteSubcategory: builder.mutation<undefined, number>({
+            query: (id) => ({
+                url: `editor/subcategory/${id}`,
+                method: 'DELETE',
+                responseHandler: 'text',
+            }),
+            invalidatesTags: ['Subcategory'],
+        }),
         publishMapVisualization: builder.mutation<MapVisualization, MapVisualizationCollectionId>({
             query: (id) => ({
                 url: `editor/map-visualization-collection`,
@@ -490,6 +523,9 @@ export const {
     useGetPercentilesQuery,
     useGetPercentilesWithinParentQuery,
     useGetSubcategoriesQuery,
+    useCreateSubcategoryMutation,
+    useRenameSubcategoryMutation,
+    useDeleteSubcategoryMutation,
     useUnpublishMapVisualizationMutation,
     usePublishMapVisualizationMutation,
     useUpdateTabMutation,
