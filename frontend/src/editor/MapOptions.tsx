@@ -180,7 +180,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                                     })
                                 }
                             />
-                            Invert
+                            Reverse colors
                         </label>
                     </fieldset>
 
@@ -196,6 +196,20 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     </label>
                 </>
             )}
+
+            <label>
+                <input
+                    type="checkbox"
+                    checked={mapVisualization.invert_normalized}
+                    onChange={(event) =>
+                        updateMap({
+                            ...mapVisualization,
+                            invert_normalized: event.target.checked,
+                        })
+                    }
+                />
+                Lower values mean higher risk
+            </label>
 
             <fieldset>
                 <legend>Formatter</legend>
