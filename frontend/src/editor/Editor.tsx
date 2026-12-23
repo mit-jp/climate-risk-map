@@ -24,7 +24,7 @@ import { RootState } from '../store'
 import editorCss from './Editor.module.css'
 import EditorMap from './EditorMap'
 import EditorNavigation from './EditorNavigation'
-import MapOptions, { EmptyMapOptions } from './MapOptions'
+import MapOptions, { EmptyMapOptions, NormalizedMapOptions } from './MapOptions'
 import {
     clickMapVisualization,
     selectSelectedTabAndMapVisualization,
@@ -172,15 +172,11 @@ function Editor() {
                         tabs={tabs.filter((tab) => !isDrafts(tab))}
                     />
                 )}
-                {!isUninitialized && selectedMapVisualization && !isNormalized && tab && maps ? (
-                    <MapOptions
-                        mapVisualization={selectedMapVisualization}
-                        tab={tab}
-                        tabMaps={maps}
-                    />
-                ) : (
-                    <EmptyMapOptions />
+                {selection && isNormalized && <NormalizedMapOptions mapVisualization={selection} />}
+                {selection && !isNormalized && tab && maps && (
+                    <MapOptions mapVisualization={selection} tab={tab} tabMaps={maps} />
                 )}
+                {!selection && <EmptyMapOptions />}
             </div>
         </>
     )

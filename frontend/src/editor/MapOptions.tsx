@@ -49,6 +49,24 @@ function ColorSwatch({ color }: { color: string }) {
     )
 }
 
+function InvertNormalizedCheckbox({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    const [updateMap] = useUpdateMapVisualizationMutation()
+
+    return (
+        <FormControlLabel
+            control={
+                <Checkbox
+                    checked={mapVisualization.invert_normalized}
+                    onChange={(_, invertNormalized) =>
+                        updateMap({ ...mapVisualization, invert_normalized: invertNormalized })
+                    }
+                />
+            }
+            label="Lower values mean higher risk"
+        />
+    )
+}
+
 type Props = {
     mapVisualization: MapVisualization
     tab: Tab
@@ -174,7 +192,7 @@ function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
                                     }
                                 />
                             }
-                            label="Invert"
+                            label="Reverse colors"
                         />
                     </FormControl>
 
@@ -191,6 +209,8 @@ function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
                     />
                 </>
             )}
+
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
 
             <FormControl component="fieldset">
                 <FormLabel component="legend">Formatter</FormLabel>
@@ -368,6 +388,14 @@ function MapOptions({ mapVisualization, tab, tabMaps }: Props) {
                     </RadioGroup>
                 )}
             </FormControl>
+        </form>
+    )
+}
+
+export function NormalizedMapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    return (
+        <form id={css.mapOptions}>
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
         </form>
     )
 }
