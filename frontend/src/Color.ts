@@ -11,7 +11,7 @@ import {
     scaleDivergingSymlog,
     scaleSequentialSqrt,
 } from 'd3'
-import { MapVisualization } from './MapVisualization'
+import { ColorPalette, MapVisualization } from './MapVisualization'
 
 export type ColorScheme =
     | ScaleSequential<string, never>
@@ -28,11 +28,18 @@ export const redBlueReportCard = scaleThreshold<number, string, never>(
     [...schemeRdYlBu[10]].reverse()
 )
 
+export const paletteInterpolator = (
+    palette: ColorPalette,
+    reversed: boolean
+): ((x: number) => string) => {
+    const interpolator = (scales as any)[`interpolate${palette.name}`]
+    return reversed ? (x) => interpolator(1 - x) : interpolator
+}
+
 const colorScheme = (
     map: MapVisualization,
     trueDomain: { min: number; median: number; max: number }
 ): ColorScheme => {
-    const colorPalette = map.color_palette.name
     const type = map.scale_type.name
     let domain: number[]
     if (type === 'Diverging' || type === 'DivergingSymLog') {
@@ -44,9 +51,7 @@ const colorScheme = (
         domain = map.color_domain.length >= 2 ? map.color_domain : [trueDomain.min, trueDomain.max]
     }
 
-    const interpolator: (x: number) => string = map.reverse_scale
-        ? (x) => (scales as any)[`interpolate${colorPalette}`](1 - x)
-        : (scales as any)[`interpolate${colorPalette}`]
+    const interpolator = paletteInterpolator(map.color_palette, map.reverse_scale)
 
     switch (type) {
         case 'Diverging':
