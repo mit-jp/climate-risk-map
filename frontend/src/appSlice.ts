@@ -260,12 +260,16 @@ export const appSlice = createSlice({
         })
         builder.addMatcher(
             mapApi.endpoints.getMapVisualizations.matchFulfilled,
-            (state, actions) => {
-                Object.entries(actions.payload).forEach(([tabId, mapVisualizations]) => {
+            (state, { payload, meta }) => {
+                const { geographyType } = meta.arg.originalArgs
+                if (geographyType === undefined) {
+                    return
+                }
+                Object.entries(payload).forEach(([tabId, mapVisualizations]) => {
                     const firstMap = Object.values(mapVisualizations).reduce((a, b) =>
                         a.order < b.order ? a : b
                     )
-                    state.mapSelections[state.region][Number(tabId)] = [
+                    state.mapSelections[REGION_FOR[geographyType]][Number(tabId)] = [
                         getDefaultSelection(firstMap),
                     ]
                 })

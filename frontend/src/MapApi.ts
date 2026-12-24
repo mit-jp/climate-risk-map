@@ -4,6 +4,7 @@ import { Map } from 'immutable'
 import { Dataset, DatasetPatch } from './Dataset'
 import {
     ColorPalette,
+    GeographyType as GeographyTypeId,
     MapVisualization,
     MapVisualizationId,
     MapVisualizationPatch,
@@ -28,7 +29,7 @@ export type DataQueryParams = {
 }
 export type MapVisualizationQueryParams = {
     includeDrafts?: boolean
-    geographyType?: number
+    geographyType?: GeographyTypeId
 }
 export type Tab = {
     id: TabId

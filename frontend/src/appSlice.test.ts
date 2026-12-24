@@ -1,6 +1,10 @@
 import { Interval } from 'luxon'
+import { rest } from 'msw'
+import { setupServer } from 'msw/node'
 import reducer, { changeDataSource, changeDateRange, changeMapSelection, setTab } from './appSlice'
-import { MapType, MapVisualization } from './MapVisualization'
+import { mapApi, MapVisualizationQueryParams } from './MapApi'
+import { GeographyType, MapType, MapVisualization } from './MapVisualization'
+import { store } from './store'
 
 const TAB = 9
 const year = (y: number) => Interval.fromISO(`${y}-01-01/${y}-12-31`)
@@ -78,5 +82,50 @@ describe('changeDateRange and changeDataSource', () => {
         expect(() =>
             reducer(state, changeDataSource({ mapVisualization: 2, dataSource: 6 }))
         ).toThrow(message)
+    })
+})
+
+describe('loading map visualizations', () => {
+    const server = setupServer(
+        rest.get('/api/map-visualization', (_, res, ctx) =>
+            res(
+                ctx.json({
+                    [TAB]: {
+                        1: {
+                            id: 1,
+                            order: 1,
+                            default_date_range: null,
+                            date_ranges_by_source: {
+                                5: [{ start_date: '2010-01-01', end_date: '2010-12-31' }],
+                            },
+                        },
+                    },
+                })
+            )
+        )
+    )
+    beforeAll(() => server.listen())
+    afterAll(() => server.close())
+
+    const load = async (params: MapVisualizationQueryParams) => {
+        const request = store.dispatch(mapApi.endpoints.getMapVisualizations.initiate(params))
+        await request.unwrap()
+        request.unsubscribe()
+    }
+
+    it('selects a map in the requested region, even if another region is showing', async () => {
+        expect(store.getState().app.region).toBe('USA')
+        await load({ geographyType: GeographyType.World })
+        const { mapSelections } = store.getState().app
+        expect(mapSelections.World[TAB]).toEqual([
+            { mapVisualization: 1, dataSource: 5, dateRange: year(2010) },
+        ])
+        expect(mapSelections.USA).toEqual({})
+    })
+
+    it("leaves the selections alone when the editor loads every region's maps", async () => {
+        const before = store.getState().app.mapSelections
+        await load({ includeDrafts: true })
+        expect(store.getState().app.mapSelections).toBe(before)
     })
 })
