@@ -68,6 +68,10 @@ export interface MapVisualizationPatch {
     bubble_color: string
 }
 
+export type NonEmptyArray<T> = [T, ...T[]]
+
+export const isNonEmpty = <T>(array: T[]): array is NonEmptyArray<T> => array.length > 0
+
 export interface MapVisualization {
     id: MapVisualizationId
     dataset: number
@@ -195,11 +199,11 @@ export const jsonToMapVisualization = (json: MapVisualizationJson): MapVisualiza
 
 export const getDefaultSource = (mapVisualization: MapVisualization) =>
     mapVisualization.default_source ??
-    Object.keys(mapVisualization.date_ranges_by_source).map((key) => parseInt(key, 10))[0]
+    Object.keys(mapVisualization.date_ranges_by_source).map((key) => parseInt(key, 10))[0]!
 
 export const getDefaultDateRange = (mapVisualization: MapVisualization) =>
     mapVisualization.default_date_range ??
-    mapVisualization.date_ranges_by_source[getDefaultSource(mapVisualization)].at(-1)!
+    mapVisualization.date_ranges_by_source[getDefaultSource(mapVisualization)]!.at(-1)!
 
 export const getDataQueryParams = (
     mapVisualization: MapVisualization,

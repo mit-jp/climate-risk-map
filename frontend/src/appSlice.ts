@@ -129,24 +129,33 @@ export const appSlice = createSlice({
             if (state.tab === undefined) {
                 return
             }
-            state.mapSelections[state.region][state.tab.id][0].dateRange = action.payload
+            const selection = state.mapSelections[state.region][state.tab.id]?.[0]
+            if (selection !== undefined) {
+                selection.dateRange = action.payload
+            }
         },
         changeDataSource: (state, action: PayloadAction<number>) => {
             if (state.tab === undefined) {
                 return
             }
-            state.mapSelections[state.region][state.tab.id][0].dataSource = action.payload
+            const selection = state.mapSelections[state.region][state.tab.id]?.[0]
+            if (selection !== undefined) {
+                selection.dataSource = action.payload
+            }
         },
         changeMapSelection: (state, action: PayloadAction<MapVisualization>) => {
             if (state.tab === undefined) {
                 return
             }
-            const selection = state.mapSelections[state.region][state.tab.id][0]
+            const selection = state.mapSelections[state.region][state.tab.id]?.[0]
+            if (selection === undefined) {
+                return
+            }
             const mapVisualization = action.payload
             selection.mapVisualization = mapVisualization.id
             const possibleDataSources = Object.values(mapVisualization.sources).map((s) => s.id)
             if (!possibleDataSources.includes(selection.dataSource)) {
-                selection.dataSource = mapVisualization?.default_source ?? possibleDataSources[0]
+                selection.dataSource = mapVisualization?.default_source ?? possibleDataSources[0]!
             }
             const possibleDates = mapVisualization.date_ranges_by_source[selection.dataSource] ?? []
             if (selection.dateRange && !possibleDates.includes(selection.dateRange)) {
@@ -304,7 +313,12 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
     const idLength = { USA: 2, World: 3, EssexMassachusetts: 10, WorldAdm1: 1 }[map.region]
     const zoomToId = String(zoomTo).padStart(idLength, '0')
 
-    const bounds = geoPath().bounds(features[zoomToId])
+    const zoomToFeature = features[zoomToId]
+    if (zoomToFeature === undefined) {
+        return undefined
+    }
+
+    const bounds = geoPath().bounds(zoomToFeature)
     const dx = bounds[1][0] - bounds[0][0]
     const dy = bounds[1][1] - bounds[0][1]
     const x = (bounds[0][0] + bounds[1][0]) / 2

@@ -23,19 +23,21 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
         dispatch(changeDataSource(dataset))
     }
     const onMapSelectionChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const mapVisualizationId = parseInt(event.target.value, 10)
-        dispatch(changeMapSelection(maps[mapVisualizationId]))
+        const map = maps[parseInt(event.target.value, 10)]
+        if (map !== undefined) {
+            dispatch(changeMapSelection(map))
+        }
     }
 
     const shouldShowYearSelector = (map: MapVisualization) =>
         selection !== undefined &&
         selection.mapVisualization === map.id &&
-        map.date_ranges_by_source[selection.dataSource].length > 1
+        (map.date_ranges_by_source[selection.dataSource]?.length ?? 0) > 1
 
     const shouldShowYearLabel = (map: MapVisualization) =>
         selection !== undefined &&
         selection.mapVisualization === map.id &&
-        map.date_ranges_by_source[selection.dataSource].length === 1
+        map.date_ranges_by_source[selection.dataSource]?.length === 1
 
     const shouldShowDatasets = (map: MapVisualization) =>
         selection !== undefined &&
@@ -70,7 +72,7 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
             {selection !== undefined && shouldShowYearSelector(map) && (
                 <YearSelector
                     id={map.id.toString()}
-                    years={map.date_ranges_by_source[selection.dataSource]}
+                    years={map.date_ranges_by_source[selection.dataSource] ?? []}
                     selectedYear={selection.dateRange}
                     onChange={(dateRange) => dispatch(changeDateRange(dateRange))}
                 />
