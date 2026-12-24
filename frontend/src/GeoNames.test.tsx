@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { rest } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { displayName, forgetGeoNames, loadGeoNames, useGeoNames } from './GeoNames'
 import { GeographyType } from './MapVisualization'
@@ -7,13 +7,13 @@ import { GeographyType } from './MapVisualization'
 let requests: string[] = []
 let failNext = false
 const server = setupServer(
-    rest.get('/api/geo-id', (req, res, ctx) => {
-        requests.push(req.url.searchParams.get('geography_type')!)
+    http.get('/api/geo-id', ({ request }) => {
+        requests.push(new URL(request.url).searchParams.get('geography_type')!)
         if (failNext) {
             failNext = false
-            return res(ctx.status(500))
+            return new HttpResponse(null, { status: 500 })
         }
-        return res(ctx.json([{ id: 25009, name: 'Essex', parent_name: 'Massachusetts' }]))
+        return HttpResponse.json([{ id: 25009, name: 'Essex', parent_name: 'Massachusetts' }])
     })
 )
 

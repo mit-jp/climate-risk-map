@@ -1,17 +1,13 @@
 /* prevent the empty map from shrinking which makes loads look smoother */
 .map {
-    min-width: 400px;
+    min-width: 25em;
     width: 100%;
 }
 
 .note {
-    composes: year from './DataSelector.module.css';
-    margin: 0 1em 1em;
-}
-
-.data-descriptions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: var(--size-2xs);
+    color: var(--color-text-muted);
+    margin: 0 var(--size-m) var(--size-m);
 }
 
 /* no min width if screen is small */

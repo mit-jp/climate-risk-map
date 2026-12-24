@@ -28,8 +28,7 @@ function EmptyMap({ map, transform }: { map: GeoMap; transform?: string }) {
                 <path
                     key={map.region === 'USA' ? 'nation' : region.id}
                     d={path(region)!}
-                    stroke="white"
-                    fill="#eee"
+                    style={{ stroke: 'var(--color-background)', fill: 'var(--color-fill-muted)' }}
                     strokeLinejoin="round"
                 />
             ))}

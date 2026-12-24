@@ -22,10 +22,6 @@ export const getLegendTitle = (selectedMaps: MapVisualization[], isNormalized: b
 export const drawnMapType = (mapVisualization: MapVisualization, isNormalized: boolean) =>
     isNormalized ? MapType.Choropleth : mapVisualization.map_type
 
-export enum Aggregation {
-    State = 'state',
-    County = 'county',
-}
 type Props = {
     map: GeoMap
     selectedMapVisualizations: MapVisualization[]

@@ -1,11 +1,3 @@
-.data-description {
-    margin: 1em;
-}
-
-.data-description button.shown {
-    color: #fbfbfb;
-}
-
 .data-description a {
     overflow-wrap: anywhere;
 }

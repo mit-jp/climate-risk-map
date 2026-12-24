@@ -1,42 +1,34 @@
-#map-title,
+#map-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--size-4xs);
+    margin-top: var(--size-m);
+    padding-inline: var(--size-m);
+}
+
+/* the map title is the page's focal heading, so it renders at h1 size */
+#map-title h3 {
+    font-size: var(--size-2xl);
+    margin: 0;
+    text-align: center;
+}
+
 #no-metric-title {
-    font-weight: 400;
-    font-size: 25px;
-    line-height: 48px;
-    margin: 15px 0 0 60px;
-    width: 82%;
+    margin: var(--size-m) 0;
     text-align: center;
 }
 
-.zoom-out-button {
-    width: 100px;
-    height: 30px;
-    border-radius: 4px;
-    font-size: 16px;
-    font-weight: 800;
-    background-color: hsl(215, 22%, 82%);
-    color: black;
-    border: 1px solid black;
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-    position: absolute;
-    left: 20px;
-    top: 9px;
+.info-icon {
+    display: block;
 }
 
-.zoom-out-button:hover {
-    background-color: rgb(73, 93, 121);
-    color: white;
-}
-
-.mapTitleContainer {
-    position: relative;
-}
-
-#map-subtitle {
-    font-weight: 400;
-    font-size: 15px;
-    width: 82%;
-    text-align: center;
-    margin: 0 0 15px 60px;
+/* one centered row under the title: the place name, or the report card
+   button when a county is selected */
+.subtitle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--size-4xs);
+    margin: 0 0 var(--size-m);
 }
