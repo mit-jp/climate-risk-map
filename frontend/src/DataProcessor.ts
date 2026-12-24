@@ -13,24 +13,16 @@ type Params = {
 const normalizeData = (params: Params, totalWeight: number, valueByGeoId: Map<number, number>) => {
     let weight = params.weight ?? 1
     weight = totalWeight === 0 ? 0 : weight / totalWeight
-    const normalizedValueByGeoId = params.invertNormalized
-        ? valueByGeoId.map((value) => -1 * value)
-        : valueByGeoId
+    const sortedValues = valueByGeoId
+        .valueSeq()
+        .toArray()
+        .sort((a, b) => a - b)
 
-    // the nonzero values plus a single 0
-    const sortedValues = [
-        0,
-        ...normalizedValueByGeoId.valueSeq().filter((value) => value !== 0),
-    ].sort((a, b) => a - b)
-
-    if (sortedValues.length === 1) {
-        // every value is 0
-        return normalizedValueByGeoId.map(() => 0)
-    }
-    // every value is in sortedValues, so its percentile is its sorted position
-    return normalizedValueByGeoId.map(
-        (value) => (sortedValues.indexOf(value) / (sortedValues.length - 1)) * weight
-    )
+    return valueByGeoId.map((value) => {
+        // a state can have a single county (e.g. DC), which would divide by 0
+        const percentile = sortedValues.indexOf(value) / Math.max(sortedValues.length - 1, 1)
+        return (params.invertNormalized ? 1 - percentile : percentile) * weight
+    })
 }
 
 const intersect = <T>([firstSet, ...otherSets]: Set<T>[]): Set<T> =>

@@ -157,7 +157,7 @@ const appSlice = createSlice({
                 }
             }
 
-            if (mapVisualization?.map_type === MapType.Bubble) {
+            if (!state.tab.normalized && mapVisualization?.map_type === MapType.Bubble) {
                 // don't zoom in to state on bubble map. it's unsupported right now
                 state.zoomTo = undefined
                 state.county = undefined

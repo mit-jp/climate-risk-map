@@ -86,50 +86,23 @@ impl<'c> Table<'c, Data> {
                     AND start_date = entry.start_date
                     AND end_date = entry.end_date
             ),
-            CASE (
+            (
                 SELECT
-                    value
-                FROM
-                    data
-                WHERE
-                    id = $1
-                    AND dataset = entry.dataset
-                    AND source = entry.source
-                    AND start_date = entry.start_date
-                    AND end_date = entry.end_date
-            ) 
-            WHEN NULL THEN NULL 
-            WHEN 0 THEN 0
-            ELSE (
-                SELECT percent_rank FROM
-                (SELECT *,
-                  percent_rank() OVER (ORDER BY CASE WHEN entry.invert_normalized THEN -value ELSE value END) AS percent_rank
-                FROM 
-                    (SELECT * FROM data
-                        WHERE 
-                            dataset = entry.dataset
-                            AND source = entry.source
-                            AND start_date = entry.start_date
-                            AND end_date = entry.end_date
-                            AND value != 0
-                    UNION
+                    CASE WHEN entry.invert_normalized THEN 1 - percent_rank ELSE percent_rank END AS percent_rank
+                FROM (
                     SELECT
-                      0 AS dataset,
-                      0 AS source,
-                      '2000-01-01' AS start_date,
-                      '2000-01-01' AS end_date,
-                      0 AS value,
-                      0 AS id,
-                      0 AS geography_type)
-                            AS state_data) AS percents
-                WHERE
-                    id = $1
-                    AND dataset = entry.dataset
-                    AND source = entry.source
-                    AND start_date = entry.start_date
-                    AND end_date = entry.end_date
+                        id,
+                        percent_rank() OVER (ORDER BY value) AS percent_rank
+                    FROM
+                        data
+                    WHERE
+                        dataset = entry.dataset
+                        AND source = entry.source
+                        AND start_date = entry.start_date
+                        AND end_date = entry.end_date
+                ) AS percentiles
+                WHERE id = $1
             )
-        END
         FROM
             data,
             (
@@ -231,53 +204,25 @@ impl<'c> Table<'c, Data> {
                     AND start_date = entry.start_date
                     AND end_date = entry.end_date
             ),
-            CASE (
+            (
                 SELECT
-                    value
-                FROM
-                    data
-                WHERE
-                    geography_type = $3
-                    AND id = $1
-                    AND dataset = entry.dataset
-                    AND source = entry.source
-                    AND start_date = entry.start_date
-                    AND end_date = entry.end_date
-            ) 
-            WHEN NULL THEN NULL 
-            WHEN 0 THEN 0
-            ELSE (
-                SELECT percent_rank FROM
-                (SELECT *,
-                  percent_rank() OVER (ORDER BY CASE WHEN entry.invert_normalized THEN -value ELSE value END) AS percent_rank
-                FROM 
-                    (SELECT * FROM data
-                        WHERE
-                            geography_type = $3
-                            AND id = ANY(ARRAY(SELECT id FROM siblings))
-                            AND dataset = entry.dataset
-                            AND source = entry.source
-                            AND start_date = entry.start_date
-                            AND end_date = entry.end_date
-                            AND value != 0
-                    UNION
+                    CASE WHEN entry.invert_normalized THEN 1 - percent_rank ELSE percent_rank END AS percent_rank
+                FROM (
                     SELECT
-                      0 AS dataset,
-                      0 AS source,
-                      '2000-01-01' AS start_date,
-                      '2000-01-01' AS end_date,
-                      0 AS value,
-                      0 AS id,
-                      0 AS geography_type) 
-                            AS state_data) AS percents
-                WHERE
-                    id = $1
-                    AND dataset = entry.dataset
-                    AND source = entry.source
-                    AND start_date = entry.start_date
-                    AND end_date = entry.end_date
+                        id,
+                        percent_rank() OVER (ORDER BY value) AS percent_rank
+                    FROM
+                        data
+                    WHERE
+                        geography_type = $3
+                        AND id = ANY(ARRAY(SELECT id FROM siblings))
+                        AND dataset = entry.dataset
+                        AND source = entry.source
+                        AND start_date = entry.start_date
+                        AND end_date = entry.end_date
+                ) AS percentiles
+                WHERE id = $1
             )
-        END
         FROM
             (SELECT * FROM data
             WHERE geography_type = $3
@@ -391,5 +336,134 @@ impl<'c> Table<'c, Data> {
         sqlx::query!("DELETE FROM data WHERE dataset = $1", dataset)
             .execute(&*self.pool)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::controller::data_controller::PercentileInfo;
+    use crate::dao::Database;
+    use sqlx::PgPool;
+
+    const KENT: i64 = 10001;
+    const NEW_CASTLE: i64 = 10003;
+    const SUSSEX: i64 = 10005;
+    const COUNTY: i32 = 1;
+
+    /// Publishes a metric with the given value for each county in Delaware, and returns the
+    /// tab that it's on
+    async fn insert_metric(pool: &PgPool, values: [f64; 3], invert_normalized: bool) -> i32 {
+        let source: i32 = sqlx::query_scalar(
+            "INSERT INTO data_source (name, description, link)
+            VALUES ('percentile test', 't', 't') RETURNING id",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let dataset: i32 = sqlx::query_scalar(
+            "INSERT INTO dataset (short_name, name, description, units, geography_type)
+            VALUES ('percentile_test', 'Percentile Test', 't', 't', $1) RETURNING id",
+        )
+        .bind(COUNTY)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let map: i32 = sqlx::query_scalar(
+            "INSERT INTO map_visualization
+            (dataset, map_type, color_palette, scale_type, formatter_type, invert_normalized)
+            VALUES ($1, 1, 1, 2, 3, $2) RETURNING id",
+        )
+        .bind(dataset)
+        .bind(invert_normalized)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let category: i32 = sqlx::query_scalar(
+            "INSERT INTO data_category (name, normalized, \"order\")
+            VALUES ('percentile test', true, 99) RETURNING id",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO map_visualization_collection (map_visualization, category, \"order\")
+            VALUES ($1, $2, 1)",
+        )
+        .bind(map)
+        .bind(category)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO data (dataset, source, start_date, end_date, geography_type, id, value)
+            SELECT $1, $2, '2020-01-01', '2020-12-31', $3, *
+            FROM UNNEST ($4::bigint[], $5::float[])",
+        )
+        .bind(dataset)
+        .bind(source)
+        .bind(COUNTY)
+        .bind([KENT, NEW_CASTLE, SUSSEX])
+        .bind(values)
+        .execute(pool)
+        .await
+        .unwrap();
+        category
+    }
+
+    async fn assert_percentiles(
+        pool: PgPool,
+        values: [f64; 3],
+        invert_normalized: bool,
+        expected: [f64; 3],
+    ) {
+        let category = insert_metric(&pool, values, invert_normalized).await;
+        let data = Database::from_pool(pool).data;
+        for (geo_id, expected) in IntoIterator::into_iter([KENT, NEW_CASTLE, SUSSEX]).zip(expected)
+        {
+            let info = || PercentileInfo {
+                category,
+                geo_id,
+                geography_type: COUNTY,
+            };
+            let national = data.percentile(info()).await.unwrap();
+            let in_state = data.percentile_within_parent(info()).await.unwrap();
+            assert_eq!(national[0].percent_rank, Some(expected), "{geo_id}");
+            assert_eq!(
+                in_state[0].percent_rank,
+                Some(expected),
+                "{geo_id} in state"
+            );
+        }
+    }
+
+    #[sqlx::test]
+    async fn it_ranks_only_the_counties_values(pool: PgPool) {
+        assert_percentiles(pool, [5.0, 10.0, 15.0], false, [0.0, 0.5, 1.0]).await;
+    }
+
+    #[sqlx::test]
+    async fn zero_ranks_between_negative_and_positive_values(pool: PgPool) {
+        assert_percentiles(pool, [-5.0, 0.0, 5.0], false, [0.0, 0.5, 1.0]).await;
+    }
+
+    #[sqlx::test]
+    async fn tied_lowest_values_all_rank_highest_when_inverted(pool: PgPool) {
+        assert_percentiles(pool, [0.0, 0.0, 5.0], true, [1.0, 1.0, 0.0]).await;
+    }
+
+    #[sqlx::test]
+    async fn a_county_without_data_has_no_percentile(pool: PgPool) {
+        let category = insert_metric(&pool, [0.0, 5.0, 10.0], false).await;
+        let info = PercentileInfo {
+            category,
+            geo_id: 1001,
+            geography_type: COUNTY,
+        };
+        let percentiles = Database::from_pool(pool)
+            .data
+            .percentile(info)
+            .await
+            .unwrap();
+        assert_eq!(percentiles[0].percent_rank, None);
     }
 }
