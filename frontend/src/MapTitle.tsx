@@ -4,14 +4,14 @@ import { useDispatch, useSelector } from 'react-redux'
 import { clickMap, GeoId, Region } from './appSlice'
 import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapTitle.module.css'
-import { GeographyType, MapVisualization } from './MapVisualization'
+import { GeographyType, MapVisualization, NonEmptyArray } from './MapVisualization'
 import { RootState } from './store'
 
-const getTitle = ([firstMap, ...otherMaps]: MapVisualization[]) => {
+const getTitle = ([firstMap, ...otherMaps]: NonEmptyArray<MapVisualization>) => {
     if (otherMaps.length > 0) {
         return 'Combined data'
     }
-    return firstMap?.displayName ?? ''
+    return firstMap.displayName
 }
 
 const getSubtitle = (
@@ -34,7 +34,7 @@ const getSubtitle = (
 }
 
 type Props = {
-    selectedMapVisualizations: MapVisualization[]
+    selectedMapVisualizations: NonEmptyArray<MapVisualization>
     isNormalized: boolean
 }
 

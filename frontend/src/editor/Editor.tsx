@@ -25,12 +25,7 @@ import editorCss from './Editor.module.css'
 import EditorMap from './EditorMap'
 import EditorNavigation from './EditorNavigation'
 import MapOptions, { EmptyMapOptions, NormalizedMapOptions } from './MapOptions'
-import {
-    clickMapVisualization,
-    selectSelectedTabAndMapVisualization,
-    setMap,
-    setTab,
-} from './editorSlice'
+import { clickMapVisualization, setMap, setTab } from './editorSlice'
 
 export const isDrafts = (tab: Tab | undefined) => tab?.id === -1
 
@@ -42,14 +37,16 @@ function Editor() {
     const [createMap] = useCreateMapVisualizationMutation()
     const [deleteTab] = useDeleteTabMutation()
 
-    const { selectedTab: tab, selectedMapVisualizationId: maybeMapId } = useSelector(
-        selectSelectedTabAndMapVisualization
+    const { selectedTabId, selectedMapVisualizationByTab } = useSelector(
+        (state: RootState) => state.editor
     )
+    const tab = tabs?.find(({ id }) => id === selectedTabId) ?? tabs?.[0]
     const maps =
         allMapVisualizations && tab !== undefined
             ? Object.values(allMapVisualizations[tab.id] ?? []).sort((a, b) => a.order - b.order)
             : undefined
-    const mapId = maps?.find((m) => m.id === maybeMapId) ? maybeMapId : undefined
+    const chosenMapId = tab && selectedMapVisualizationByTab[tab.id]
+    const mapId = (maps?.find(({ id }) => id === chosenMapId) ?? maps?.[0])?.id
     const { data: selectedMapVisualization, isUninitialized } = useGetMapVisualizationQuery(
         mapId ?? skipToken
     )
@@ -102,7 +99,7 @@ function Editor() {
                 <EditorNavigation
                     tabs={tabs}
                     selectedTabId={tab?.id}
-                    onTabClick={(tab) => dispatch(setTab(tab))}
+                    onTabClick={(tab) => dispatch(setTab(tab.id))}
                     root="/editor/"
                 />
             ) : (
@@ -110,11 +107,15 @@ function Editor() {
             )}
             <div id={editorCss.editor}>
                 <div id={editorCss.mapVisualizationList}>
-                    {maps && maps.length > 0 ? (
+                    {tab && maps && maps.length > 0 ? (
                         <SelectorList
                             items={maps}
                             selectedId={mapId}
-                            onClick={(clickedMap) => dispatch(clickMapVisualization(clickedMap))}
+                            onClick={({ id }) =>
+                                dispatch(
+                                    clickMapVisualization({ tabId: tab.id, mapVisualization: id })
+                                )
+                            }
                             id={(map) => map.id}
                             label={label}
                             selectedDetail={

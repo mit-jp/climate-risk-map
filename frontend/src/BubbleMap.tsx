@@ -27,8 +27,6 @@ const makeRegionToRadius =
 
 function BubbleMap({ map, data, legendTitle, color }: Props) {
     const dispatch = useDispatch()
-    const onRegionClicked = (event: any) =>
-        Number(event.target?.id) ? dispatch(clickMap(Number(event.target.id))) : null
     const path = geoPath()
     const regions = {
         USA: USACounties,
@@ -56,7 +54,7 @@ function BubbleMap({ map, data, legendTitle, color }: Props) {
                         strokeOpacity={0.5}
                         fillOpacity={0.5}
                         id={region.id as string}
-                        onClick={onRegionClicked}
+                        onClick={() => dispatch(clickMap(Number(region.id)))}
                     />
                 ))}
             </g>

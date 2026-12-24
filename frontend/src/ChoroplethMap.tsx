@@ -51,8 +51,6 @@ function ChoroplethMap(
     ref: ForwardedRef<SVGGElement>
 ) {
     const dispatch = useDispatch()
-    const onRegionClicked = (event: any) =>
-        Number(event.target?.id) && zoomable ? dispatch(clickMap(Number(event.target.id))) : null
     const domain = getDomain(data)
     const colorScheme = Color(isNormalized, detailedView, selectedMapVisualizations[0], domain)
     const color = (regionId: number) => {
@@ -75,7 +73,7 @@ function ChoroplethMap(
                         id={region.id as string}
                         fill={color(Number(region.id))}
                         d={path(region)!}
-                        onClick={onRegionClicked}
+                        onClick={zoomable ? () => dispatch(clickMap(Number(region.id))) : undefined}
                     />
                 ))}
             </g>

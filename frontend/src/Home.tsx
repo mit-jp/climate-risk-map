@@ -14,7 +14,7 @@ import MapWrapper from './MapWrapper'
 import mapCss from './MapWrapper.module.css'
 import Navigation from './Navigation'
 import { TopoJson } from './TopoJson'
-import { OverlayName, Region, selectSelectedTab, setMap, setOverlay, setTab } from './appSlice'
+import { OverlayName, Region, setMap, setOverlay, setTab } from './appSlice'
 import { RootState } from './store'
 import TourPlanner from './tour/TourPlanner'
 import ViewTourButton from './tour/ViewTourButton'
@@ -53,7 +53,8 @@ function Home() {
     const dispatch = useDispatch()
     const region = useSelector((state: RootState) => state.app.region)
     const { data: tabs, isLoading: tabsLoading } = useGetTabsQuery(false)
-    const tab = useSelector(selectSelectedTab)
+    const tabId = useSelector((state: RootState) => state.app.tabId)
+    const tab = tabs?.find(({ id }) => id === tabId)
     const { data: mapVisualizations, isLoading: mapVisualizationsLoading } =
         useGetMapVisualizationsQuery({
             geographyType: {
@@ -91,7 +92,7 @@ function Home() {
                 {tabs ? (
                     <Navigation
                         tabs={displayedTabs}
-                        onTabClick={(tab) => dispatch(setTab(tab))}
+                        onTabClick={(tab) => dispatch(setTab(tab.id))}
                         selectedTabId={tab?.id}
                     />
                 ) : (
@@ -123,6 +124,7 @@ function Home() {
                     <MapWrapper
                         isNormalized={isNormalized}
                         allMapVisualizations={mapVisualizations[tab.id] ?? {}}
+                        tabName={tab.name}
                     />
                 )}
                 {!tabsLoading &&
