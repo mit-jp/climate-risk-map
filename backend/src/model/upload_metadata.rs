@@ -14,6 +14,19 @@ pub struct Column {
     pub name: String,
 }
 
+/// The dataset a csv column's values go into
+#[derive(Deserialize, Serialize, Debug, PartialEq, Clone)]
+pub enum DatasetChoice {
+    ExistingId(i32),
+    New(dataset::Json),
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq, Clone)]
+pub struct DataColumn {
+    pub column: String,
+    pub dataset: DatasetChoice,
+}
+
 #[derive(Deserialize, Serialize, Debug, PartialEq)]
 pub struct UploadMetadata {
     pub id_column: String,
@@ -27,7 +40,7 @@ pub struct UploadMetadata {
     pub end_date_column: Option<String>,
     pub geography_type: i32,
     pub source: Source,
-    pub datasets: Vec<dataset::Json>,
+    pub datasets: Vec<DataColumn>,
 }
 
 impl fmt::Display for UploadMetadata {
@@ -52,11 +65,16 @@ fn test_parse_metadata() {
         },
         "datasets": [
             {
-                "name": "Population",
-                "units": "people",
-                "description": "this is the description",
-                "column": "POPESTIMATE"
-            }
+                "column": "POPESTIMATE",
+                "dataset": {
+                    "New": {
+                        "name": "Population",
+                        "units": "people",
+                        "description": "this is the description"
+                    }
+                }
+            },
+            { "column": "POP2", "dataset": { "ExistingId": 3 } }
         ]
     }"#;
     let metadata: UploadMetadata = match serde_json::from_str(metadata_string) {
@@ -75,12 +93,20 @@ fn test_parse_metadata() {
                 description: "Population estimates by the US Census Bureau".to_string(),
                 link: "https://www.census.gov".to_string(),
             }),
-            datasets: vec![dataset::Json {
-                name: "Population".to_string(),
-                units: "people".to_string(),
-                description: "this is the description".to_string(),
-                column: "POPESTIMATE".to_string(),
-            }],
+            datasets: vec![
+                DataColumn {
+                    column: "POPESTIMATE".to_string(),
+                    dataset: DatasetChoice::New(dataset::Json {
+                        name: "Population".to_string(),
+                        units: "people".to_string(),
+                        description: "this is the description".to_string(),
+                    }),
+                },
+                DataColumn {
+                    column: "POP2".to_string(),
+                    dataset: DatasetChoice::ExistingId(3),
+                },
+            ],
         }
     )
 }

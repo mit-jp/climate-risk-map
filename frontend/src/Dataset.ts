@@ -4,6 +4,7 @@ export type Dataset = {
     name: string
     description: string
     units: string
+    geography_type: number
 }
 
 export type DatasetPatch = {

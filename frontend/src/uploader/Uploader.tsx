@@ -31,7 +31,10 @@ const valid = (metadata: FormData, file: File, csv: Papa.ParseResult<any>) => {
             (metadata.source.description.length > 0 &&
                 metadata.source.link.length > 0 &&
                 metadata.source.name.length > 0)) &&
-        metadata.datasets.every((d) => d.name.length > 0 && validColumns.includes(d.column))
+        metadata.datasets.every(
+            (d) =>
+                (d.existingId !== undefined || d.name.length > 0) && validColumns.includes(d.column)
+        )
     )
 }
 
@@ -95,6 +98,43 @@ function Error({
                         </ul>
                     </>
                 )
+            case 'DatasetNotFound':
+                return <p>A dataset you chose no longer exists (id {e.info}). Pick another.</p>
+            case 'DatasetChosenTwice':
+                return <p>More than one column adds data to {e.info.name}. Pick it once.</p>
+            case 'DatasetGeographyTypeMismatch': {
+                const needed = geographyTypes?.find((g) => g.id === e.info.geography_type)?.name
+                return (
+                    <p>
+                        {e.info.name}&apos;s geography type is {needed}, but this upload&apos;s is{' '}
+                        {geographyName}. Set the geography type to {needed}, or add this column to a
+                        dataset whose geography type is {geographyName}.
+                    </p>
+                )
+            }
+            case 'DataAlreadyExists':
+                return (
+                    <>
+                        <p>
+                            Some of this data would overwrite data that&apos;s already saved in the
+                            database. The upload is blocked so you don&apos;t accidentally overwrite
+                            something you didn&apos;t intend to. Either delete the existing data, or
+                            remove the overlapping data from your csv.
+                        </p>
+                        <p>How much of your csv is already saved:</p>
+                        <ul>
+                            {e.info.map((overlap) => (
+                                <li
+                                    key={`${overlap.dataset_name} ${overlap.start_date} ${overlap.end_date}`}
+                                >
+                                    {overlap.dataset_name}, {overlap.start_date} to{' '}
+                                    {overlap.end_date}: {overlap.rows}{' '}
+                                    {overlap.rows === 1 ? 'row' : 'rows'}
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )
             case 'DataNonNumeric':
                 return (
                     <>
@@ -139,8 +179,9 @@ function Error({
                 return (
                     <>
                         <p>
-                            Counties change over time, and column {e.info.dataset} has both an old
-                            county and a newer one for {e.info.start_date} to {e.info.end_date}:
+                            Counties change over time, and the dataset for column {e.info.dataset}{' '}
+                            would have both an old county and a newer one for {e.info.start_date} to{' '}
+                            {e.info.end_date}:
                         </p>
                         <ul>
                             <li>

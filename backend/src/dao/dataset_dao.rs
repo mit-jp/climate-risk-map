@@ -65,6 +65,20 @@ impl<'c> Table<'c, dataset::Dataset> {
         .await
     }
 
+    pub async fn by_ids(&self, ids: &[i32]) -> Result<Vec<dataset::Dataset>, sqlx::Error> {
+        sqlx::query_as!(
+            dataset::Dataset,
+            "
+            SELECT id, short_name, name, description, units, geography_type
+            FROM dataset
+            WHERE id = ANY($1)
+            ",
+            ids
+        )
+        .fetch_all(&*self.pool)
+        .await
+    }
+
     pub async fn all(&self) -> Result<Vec<dataset::Dataset>, sqlx::Error> {
         sqlx::query_as!(
             dataset::Dataset,
