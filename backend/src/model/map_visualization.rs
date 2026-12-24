@@ -155,7 +155,7 @@ pub struct Json {
     pub geography_type: i32,
     pub bubble_color: String,
     /// None when the dataset has no data
-    pub data: Option<Data>,
+    pub sources: Option<Sources>,
 }
 
 impl Json {
@@ -170,7 +170,7 @@ impl Json {
             }),
             _ => None,
         };
-        let data = Data::new(
+        let sources = Sources::new(
             dated_sources,
             map_visualization.default_source,
             default_date_range,
@@ -206,7 +206,7 @@ impl Json {
             order: map_visualization.order,
             geography_type: map_visualization.geography_type,
             bubble_color: map_visualization.bubble_color,
-            data,
+            sources,
         }
     }
 }
@@ -214,21 +214,21 @@ impl Json {
 /// The sources with data in a map visualization's dataset, with the configured defaults
 /// resolved against them so that both are always selectable
 #[derive(Deserialize, Serialize, PartialEq, Debug)]
-pub struct Data {
+pub struct Sources {
     /// The configured default source if it has data, or else the source with the lowest id
     pub default_source: SourceDateRanges,
     /// Every other source, ordered by id
     pub other_sources: Vec<SourceDateRanges>,
 }
 
-impl Data {
+impl Sources {
     /// None when there are no dated sources. The default date range belongs to the default
     /// source, so it's ignored when that source has no data.
     pub fn new(
         dated_sources: Vec<DatedSource>,
         default_source: Option<i32>,
         default_date_range: Option<DateRange>,
-    ) -> Option<Data> {
+    ) -> Option<Sources> {
         let mut date_ranges_by_source: BTreeMap<i32, (DataSource, Vec<DateRange>)> =
             BTreeMap::new();
         for DatedSource {
@@ -274,7 +274,7 @@ impl Data {
             return None;
         }
         let default_source = sources.remove(default_index);
-        Some(Data {
+        Some(Sources {
             default_source,
             other_sources: sources,
         })
@@ -384,15 +384,15 @@ mod tests {
         }
     }
 
-    fn data(map_visualization: MapVisualization, dated_sources: Vec<DatedSource>) -> Data {
+    fn sources(map_visualization: MapVisualization, dated_sources: Vec<DatedSource>) -> Sources {
         Json::new(map_visualization, dated_sources)
-            .data
-            .expect("expected data")
+            .sources
+            .expect("expected sources")
     }
 
-    fn source_ids(data: &Data) -> Vec<i32> {
-        std::iter::once(&data.default_source)
-            .chain(&data.other_sources)
+    fn source_ids(sources: &Sources) -> Vec<i32> {
+        std::iter::once(&sources.default_source)
+            .chain(&sources.other_sources)
             .map(|source| source.source.id)
             .collect()
     }
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn it_converts_dates_to_range() {
         let (map_visualization, dated_sources) = get_models(vec![1]);
-        let result = data(map_visualization, dated_sources);
+        let result = sources(map_visualization, dated_sources);
 
         assert_eq!(result.default_source.date_ranges, vec![date_range(1)])
     }
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn without_a_default_source_it_uses_the_first() {
         let (map_visualization, dated_sources) = get_models(vec![2, 1]);
-        let result = data(map_visualization, dated_sources);
+        let result = sources(map_visualization, dated_sources);
 
         assert_eq!(source_ids(&result), vec![1, 2])
     }
@@ -416,7 +416,7 @@ mod tests {
     #[test]
     fn it_uses_default_source_and_date() {
         let dated_sources = vec![dated_source(1, 1), dated_source(3, 3), dated_source(3, 4)];
-        let result = data(with_defaults(3, 3), dated_sources);
+        let result = sources(with_defaults(3, 3), dated_sources);
 
         assert_eq!(source_ids(&result), vec![3, 1]);
         assert_eq!(result.default_source.default_date_range, date_range(3))
@@ -431,14 +431,14 @@ mod tests {
         };
         let result = Json::new(map_visualization, vec![]);
 
-        assert_eq!(result.data, None)
+        assert_eq!(result.sources, None)
     }
 
     #[test]
     fn without_a_default_date_it_uses_the_last() {
         let (map_visualization, _) = get_models(vec![]);
         let dated_sources = vec![dated_source(1, 2), dated_source(1, 1)];
-        let result = data(map_visualization, dated_sources);
+        let result = sources(map_visualization, dated_sources);
 
         assert_eq!(result.default_source.default_date_range, date_range(2))
     }
@@ -461,7 +461,7 @@ mod tests {
             dated_source(2, 1),
             dated_source(2, 3),
         ];
-        let result = data(with_defaults(2, 1), dated_sources);
+        let result = sources(with_defaults(2, 1), dated_sources);
 
         assert_eq!(result.default_source.source.id, 2);
         assert_eq!(result.default_source.default_date_range, date_range(1));
@@ -471,7 +471,7 @@ mod tests {
     #[test]
     fn it_ignores_the_default_date_when_the_default_source_has_no_data() {
         let dated_sources = vec![dated_source(1, 1), dated_source(1, 2)];
-        let result = data(with_defaults(9, 1), dated_sources);
+        let result = sources(with_defaults(9, 1), dated_sources);
 
         assert_eq!(result.default_source.source.id, 1);
         assert_eq!(result.default_source.default_date_range, date_range(2))
@@ -480,7 +480,7 @@ mod tests {
     #[test]
     fn it_ignores_a_default_date_the_default_source_lacks() {
         let dated_sources = vec![dated_source(1, 1), dated_source(1, 2)];
-        let result = data(with_defaults(1, 5), dated_sources);
+        let result = sources(with_defaults(1, 5), dated_sources);
 
         assert_eq!(result.default_source.default_date_range, date_range(2))
     }
@@ -489,7 +489,7 @@ mod tests {
     fn it_groups_and_sorts_date_ranges_by_source() {
         let (map_visualization, _) = get_models(vec![]);
         let dated_sources = vec![dated_source(1, 2), dated_source(2, 3), dated_source(1, 1)];
-        let result = data(map_visualization, dated_sources);
+        let result = sources(map_visualization, dated_sources);
 
         assert_eq!(
             result.default_source.date_ranges,
@@ -505,7 +505,7 @@ mod tests {
             default_source: Some(3),
             ..map_visualization
         };
-        let result = data(map_visualization, dated_sources);
+        let result = sources(map_visualization, dated_sources);
 
         assert_eq!(source_ids(&result), vec![1, 2])
     }
@@ -513,7 +513,7 @@ mod tests {
     #[test]
     fn it_serializes_each_source_with_its_dates() {
         let (map_visualization, dated_sources) = get_models(vec![1]);
-        let result = serde_json::to_value(data(map_visualization, dated_sources)).unwrap();
+        let result = serde_json::to_value(sources(map_visualization, dated_sources)).unwrap();
 
         assert_eq!(
             result,
@@ -528,6 +528,40 @@ mod tests {
                 },
                 "other_sources": [],
             })
+        )
+    }
+
+    /// MapVisualization.test.ts parses this file, so the backend and frontend can't disagree
+    /// about the JSON. Regenerate it with UPDATE_FIXTURES=1 cargo test
+    #[test]
+    fn it_serializes_the_json_that_the_frontend_parses() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../frontend/src/fixtures/map-visualization-json.json"
+        );
+        let dated_sources = vec![dated_source(1, 1), dated_source(2, 2), dated_source(2, 3)];
+        let with_sources = Json::new(with_defaults(2, 2), dated_sources);
+        let (map_visualization, _) = get_models(vec![]);
+        let without_sources = Json::new(
+            MapVisualization {
+                id: 2,
+                ..map_visualization
+            },
+            vec![],
+        );
+        let json = serde_json::json!({
+            "with_sources": with_sources,
+            "without_sources": without_sources,
+        });
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, serde_json::to_string_pretty(&json).unwrap() + "\n").unwrap();
+        }
+        let fixture: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+        assert_eq!(
+            fixture, json,
+            "the frontend's fixture is out of date: regenerate it with UPDATE_FIXTURES=1 cargo test"
         )
     }
 }

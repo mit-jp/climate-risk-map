@@ -121,7 +121,7 @@ impl<'c> Table<'c, Data> {
                     map_visualization_collection,
                     dataset,
                     LATERAL (
-                        -- The defaults as map_visualization::Data::new resolves them: the
+                        -- The defaults as map_visualization::Sources::new resolves them: the
                         -- configured source if it has data, or else the lowest source id,
                         -- and the configured date range if that source has it, or else its
                         -- latest
@@ -256,7 +256,7 @@ impl<'c> Table<'c, Data> {
                     map_visualization_collection,
                     dataset,
                     LATERAL (
-                        -- The defaults as map_visualization::Data::new resolves them: the
+                        -- The defaults as map_visualization::Sources::new resolves them: the
                         -- configured source if it has data, or else the lowest source id,
                         -- and the configured date range if that source has it, or else its
                         -- latest

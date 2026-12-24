@@ -518,7 +518,7 @@ mod tests {
             .values()
             .find_map(|tab| tab.get(map_visualization_id.to_string()))
             .expect("visualization with a deleted source should still be listed");
-        assert_eq!(visualization.get("data"), Some(&serde_json::Value::Null));
+        assert_eq!(visualization.get("sources"), Some(&serde_json::Value::Null));
 
         let request = test::TestRequest::get()
             .uri(&format!("/map-visualization/{map_visualization_id}"))

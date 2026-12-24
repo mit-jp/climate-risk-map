@@ -151,7 +151,7 @@ mod tests {
 
     /// Seeds a published map visualization with three sources, whose dataset has data for each
     /// (source index, year). Returns the (source index, year) that the percentile queries
-    /// resolve as its default, after checking that they agree with map_visualization::Data.
+    /// resolve as its default, after checking that they agree with map_visualization::Sources.
     async fn resolve_default(
         pool: &PgPool,
         years: &[(usize, i32)],
@@ -247,7 +247,7 @@ mod tests {
         let map_visualization = database.map_visualization.get(map_id).await.unwrap();
         let dated_sources = database.data_source.by_dataset(dataset_id).await.unwrap();
         let default_source = Json::new(map_visualization, dated_sources)
-            .data
+            .sources
             .unwrap()
             .default_source;
         let resolution = (
