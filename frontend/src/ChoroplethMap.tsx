@@ -8,7 +8,7 @@ import type { GeometryCollection } from 'topojson-specification'
 import css from './ChoroplethMap.module.css'
 import Color from './Color'
 import { getDomain } from './DataProcessor'
-import { MapVisualization } from './MapVisualization'
+import { MapVisualization, NonEmptyArray } from './MapVisualization'
 import { ZOOM_TRANSITION } from './MapWrapper'
 import StateMap from './StateMap'
 import { TopoJson } from './TopoJson'
@@ -30,7 +30,7 @@ export const adm1Regions = (map: TopoJson) =>
 
 type Props = {
     map: GeoMap
-    selectedMapVisualizations: MapVisualization[]
+    selectedMapVisualizations: NonEmptyArray<MapVisualization>
     data: Map<GeoId, number>
     detailedView: boolean
     isNormalized: boolean
@@ -51,8 +51,6 @@ function ChoroplethMap(
     ref: ForwardedRef<SVGGElement>
 ) {
     const dispatch = useDispatch()
-    const onRegionClicked = (event: any) =>
-        Number(event.target?.id) && zoomable ? dispatch(clickMap(Number(event.target.id))) : null
     const domain = getDomain(data)
     const colorScheme = Color(isNormalized, detailedView, selectedMapVisualizations[0], domain)
     const color = (regionId: number) => {
@@ -75,7 +73,7 @@ function ChoroplethMap(
                         id={region.id as string}
                         fill={color(Number(region.id))}
                         d={path(region)!}
-                        onClick={onRegionClicked}
+                        onClick={zoomable ? () => dispatch(clickMap(Number(region.id))) : undefined}
                     />
                 ))}
             </g>

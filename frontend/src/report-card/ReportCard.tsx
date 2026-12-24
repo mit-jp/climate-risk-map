@@ -1,5 +1,5 @@
 import { Autocomplete, TextField, Checkbox } from '@mui/material'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { redBlueReportCard } from '../Color'
 import { formatData } from '../Formatter'
@@ -148,15 +148,10 @@ export default function ReportCard() {
     const { data: counties } = useGetCountiesQuery(undefined)
     const { data: states } = useGetStatesQuery(undefined)
     const { data: categories } = useGetTabsQuery(false)
-    const [selectedRegion, setSelectedRegion] = useState<County | null>(null)
+    const selectedRegion = counties?.[Number(params.countyId)] ?? null
     const countyList = counties ? Object.values(counties) : []
     const categoryId = Number(params.category)
     const navigate = useNavigate()
-    useEffect(() => {
-        setSelectedRegion(
-            counties && Number(params.countyId) ? counties[Number(params.countyId)] : null
-        )
-    }, [params, counties])
 
     return (
         <div className={css.reportCard}>
@@ -171,7 +166,7 @@ export default function ReportCard() {
                 loading={countyList.length === 0 && !states}
                 options={countyList}
                 getOptionLabel={(county) =>
-                    `${county.name}, ${states ? states[stateId(county.id)].name : ''}`
+                    `${county.name}, ${states?.[stateId(county.id)]?.name ?? ''}`
                 }
                 renderInput={(p) => <TextField {...p} label="County" />}
                 onChange={(_, county) => {

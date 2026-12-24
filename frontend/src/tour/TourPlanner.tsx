@@ -186,7 +186,11 @@ function TourPlanner() {
     ]
 
     const currentStep = TOUR_STEPS[currentStepNum]
+    if (currentStep === undefined) {
+        throw new Error(`The tour has no step ${currentStepNum}`)
+    }
     const canProceed = () => currentStep.end?.() ?? true
+    const { targetElement } = currentStep
 
     useEffect(() => {
         const hasSeenTour = localStorage.getItem('hasSeenClimateTour')
@@ -221,7 +225,7 @@ function TourPlanner() {
 
     useEffect(() => {
         if (isTourActive) {
-            const element = document.querySelector(currentStep.targetElement)
+            const element = document.querySelector(targetElement)
             if (element) {
                 element.scrollIntoView({
                     behavior: 'smooth',
@@ -230,7 +234,7 @@ function TourPlanner() {
                 })
             }
         }
-    }, [currentStepNum, isTourActive, currentStep.targetElement])
+    }, [currentStepNum, isTourActive, targetElement])
 
     if (!isTourActive) {
         return null
@@ -238,7 +242,7 @@ function TourPlanner() {
 
     return (
         <>
-            <TourStep stepData={TOUR_STEPS[currentStepNum]} />
+            <TourStep stepData={currentStep} />
             <TourControls
                 currentStep={currentStepNum + 1}
                 totalSteps={TOUR_STEPS.length}

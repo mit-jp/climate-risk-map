@@ -6,15 +6,22 @@ import DataDescription from './DataDescription'
 import DataProcessor, { getDomain } from './DataProcessor'
 import DataSourceDescription from './DataSourceDescription'
 import EmptyMap from './EmptyMap'
-import { getLegendFormatter, getUnitString } from './Formatter'
-import FullMap from './FullMap'
+import { getLegendFormatter } from './Formatter'
+import FullMap, { getLegendTitle } from './FullMap'
 import { useGeoNames } from './GeoNames'
 import Legend from './Legend'
 import { DataQueryParams, useGetDataQuery } from './MapApi'
 import MapControls from './MapControls'
 import MapTitle, { EmptyMapTitle } from './MapTitle'
 import MapTooltip from './MapTooltip'
-import { GeographyType, MapType, MapVisualization, MapVisualizationId } from './MapVisualization'
+import {
+    GeographyType,
+    isNonEmpty,
+    MapType,
+    MapVisualization,
+    MapVisualizationId,
+    NonEmptyArray,
+} from './MapVisualization'
 import css from './MapWrapper.module.css'
 import Overlays from './Overlays'
 import ProbabilityDensity from './ProbabilityDensity'
@@ -24,45 +31,25 @@ import { RootState } from './store'
 
 export const ZOOM_TRANSITION = { transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)' }
 
-export const getLegendTitle = (selectedMaps: MapVisualization[], isNormalized: boolean) => {
-    const dataDefinition = selectedMaps[0]
-    const unitString = getUnitString({ units: dataDefinition.units, isNormalized })
-
-    if (isNormalized) {
-        if (selectedMaps.some((value) => value.subcategory === 1)) {
-            return selectedMaps.length > 1 ? 'Combined Relative Risk' : 'Relative Risk'
-        }
-        return 'Scaled Value'
-    }
-    return unitString
-}
-
-function getPdfDomain(selectedMaps: MapVisualization[]) {
+function shouldShowPdf(selectedMaps: NonEmptyArray<MapVisualization>, isNormalized: boolean) {
     const firstSelection = selectedMaps[0]
-    if (firstSelection === undefined) {
-        return undefined
-    }
-
-    return firstSelection.pdf_domain
-}
-
-function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) {
-    const firstSelection = selectedMaps[0]
-    if (selectedMaps[0] !== undefined && selectedMaps[0].show_pdf === false) {
+    if (!firstSelection.show_pdf) {
         return false
     }
     if (isNormalized) {
         return selectedMaps.length > 1
     }
-    return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
+    return firstSelection.map_type === MapType.Choropleth
 }
 
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
+    tabName,
 }: {
     allMapVisualizations: Record<MapVisualizationId, MapVisualization>
     isNormalized: boolean
+    tabName: string
 }) {
     const dispatch = useDispatch()
     const map = useSelector((state: RootState) => state.app.map)
@@ -72,17 +59,19 @@ function MapWrapper({
     const transform = useSelector(selectMapTransform)
     const selections = useSelector(selectSelections)
     const region = useSelector((rootState: RootState) => rootState.app.region)
-    const tab = useSelector((state: RootState) => state.app.tab?.name ?? '')
-    const maps = useMemo(() => {
-        return selections
-            .map((selection) => selection.mapVisualization)
-            .map((id) => allMapVisualizations[id])
-            .filter((mapVisualization) => mapVisualization !== undefined)
-    }, [allMapVisualizations, selections])
+    const resolvedSelections = useMemo(
+        () =>
+            selections.flatMap((selection) => {
+                const map = allMapVisualizations[selection.mapVisualization]
+                return map === undefined ? [] : [{ map, selection }]
+            }),
+        [allMapVisualizations, selections]
+    )
+    const maps = useMemo(() => resolvedSelections.map(({ map }) => map), [resolvedSelections])
     const queryParams: DataQueryParams[] | undefined =
-        Object.entries(selections).length > 0
-            ? selections.map((selection) => ({
-                  mapVisualization: selection.mapVisualization,
+        resolvedSelections.length > 0
+            ? resolvedSelections.map(({ map, selection }) => ({
+                  mapVisualization: map.id,
                   source: selection.dataSource,
                   startDate: selection.dateRange.start.toISODate(),
                   endDate: selection.dateRange.end.toISODate(),
@@ -91,7 +80,7 @@ function MapWrapper({
     const { data } = useGetDataQuery(queryParams ?? skipToken)
     const mapRef = useRef<SVGGElement>(null)
     const isStateLevelOnlyData = useMemo(() => {
-        if (data && maps.length > 0 && tab === 'combinatory metrics') {
+        if (data && maps.length > 0 && tabName === 'combinatory metrics') {
             const noStateLevelMaps = maps.every((map) => {
                 const mapList = data.get(map.id)
 
@@ -121,7 +110,7 @@ function MapWrapper({
             return !noStateLevelMaps
         }
         return false
-    }, [data, maps, tab])
+    }, [data, maps, tabName])
     // Counties that changed between Census vintages can't be combined if the selected data has
     // different versions of them, so they're left out.
     const mismatched = useMemo(
@@ -151,19 +140,22 @@ function MapWrapper({
               })
             : undefined
     }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
-    const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
+    const getLegendTicks = (selectedMaps: NonEmptyArray<MapVisualization>, isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
 
     if (map === undefined) {
         return <p>Loading</p>
     }
 
+    const mapsWithData =
+        processedData && isNonEmpty(maps) ? { data: processedData, maps } : undefined
+
     // rectangle ("rect") below is made so that the user can zoom out by clicking on the map background
     // set to be transparent
     return (
         <>
             <div className={css.map}>
-                {maps.length > 0 ? (
+                {isNonEmpty(maps) ? (
                     <MapTitle selectedMapVisualizations={maps} isNormalized={isNormalized} />
                 ) : (
                     <EmptyMapTitle />
@@ -185,12 +177,12 @@ function MapWrapper({
                         onClick={() => dispatch(clickMap(Number(-1)))}
                         style={{ opacity: 0 }}
                     />
-                    {processedData ? (
+                    {mapsWithData ? (
                         <FullMap
                             ref={mapRef}
                             map={map}
-                            selectedMapVisualizations={maps}
-                            data={processedData}
+                            selectedMapVisualizations={mapsWithData.maps}
+                            data={mapsWithData.data}
                             detailedView={detailedView}
                             isNormalized={isNormalized}
                             transform={transform}
@@ -200,15 +192,15 @@ function MapWrapper({
                         <EmptyMap map={map} transform={transform} />
                     )}
                     <Overlays />
-                    {processedData &&
+                    {mapsWithData &&
                         (() => {
-                            // JavaScript goes here
+                            const { data, maps } = mapsWithData
                             const legendTitle = getLegendTitle(maps, isNormalized)
                             const legendFormatter = getLegendFormatter(maps, isNormalized)
-                            const domain = getDomain(processedData)
+                            const domain = getDomain(data)
                             const colorScheme = Color(isNormalized, detailedView, maps[0], domain)
                             const getArrayOfData = () =>
-                                Array.from(processedData.valueSeq()).filter(
+                                Array.from(data.valueSeq()).filter(
                                     (value) => value !== undefined
                                 ) as number[]
                             const legendTicks = getLegendTicks(maps, isNormalized)
@@ -243,7 +235,7 @@ function MapWrapper({
                                         <ProbabilityDensity
                                             data={getArrayOfData()}
                                             map={maps[0]}
-                                            xRange={getPdfDomain(maps)}
+                                            xRange={maps[0].pdf_domain}
                                             formatter={legendFormatter}
                                             continuous={detailedView}
                                             shouldNormalize={isNormalized}
@@ -274,15 +266,14 @@ function MapWrapper({
                         that changed are left blank.
                     </p>
                 )}
-                {map && (
-                    <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
-                )}
+                <MapControls
+                    geographyType={maps[0]?.geography_type}
+                    isNormalized={isNormalized}
+                    mapsWithData={mapsWithData}
+                />
                 <div className={css.dataDescriptions} id="data-desc">
-                    {maps.map((map) => {
-                        const selection = selections.find(
-                            (selection) => selection.mapVisualization === map.id
-                        )
-                        const dataSource = selection && map.sources[selection.dataSource]
+                    {resolvedSelections.map(({ map, selection }) => {
+                        const dataSource = map.sources[selection.dataSource]
                         return (
                             <Fragment key={map.id}>
                                 <DataDescription

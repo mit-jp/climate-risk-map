@@ -1,4 +1,4 @@
-import { Fragment, ChangeEvent } from 'react'
+import { Fragment } from 'react'
 import { DataSource } from './MapVisualization'
 import css from './SubSelector.module.css'
 
@@ -6,7 +6,7 @@ type Props = {
     id: string
     dataSources: DataSource[]
     selectedDataSource: number
-    onSelectionChange: (event: ChangeEvent<HTMLInputElement>) => void
+    onSelectionChange: (dataSource: DataSource) => void
 }
 
 function DataSourceSelector({ id, dataSources, selectedDataSource, onSelectionChange }: Props) {
@@ -17,7 +17,7 @@ function DataSourceSelector({ id, dataSources, selectedDataSource, onSelectionCh
                     type="radio"
                     value={dataSource.id}
                     id={id + dataSource.id}
-                    onChange={onSelectionChange}
+                    onChange={() => onSelectionChange(dataSource)}
                     checked={dataSource.id === selectedDataSource}
                 />
                 <label htmlFor={id + dataSource.id}>{dataSource.name}</label>

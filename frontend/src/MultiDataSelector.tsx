@@ -8,7 +8,6 @@ import {
 } from '@mui/material'
 import Slider from '@mui/material/Slider'
 import { Map } from 'immutable'
-import { ChangeEvent } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { MapSelection } from './DataSelector'
 import css from './DataSelector.module.css'
@@ -35,7 +34,7 @@ const marks = [
 const checkBox = (
     map: MapVisualization,
     shouldBeChecked: (mapId: MapVisualizationId) => boolean,
-    onSelectionToggled: (event: ChangeEvent<HTMLInputElement>) => void,
+    onSelectionToggled: (map: MapVisualization, checked: boolean) => void,
     selections: MapSelection[],
     dataWeights: Record<MapVisualizationId, number>,
     dispatch: typeof store.dispatch
@@ -53,7 +52,7 @@ const checkBox = (
                     <Checkbox
                         checked={shouldBeChecked(map.id)}
                         value={map.id}
-                        onChange={onSelectionToggled}
+                        onChange={(_, checked) => onSelectionToggled(map, checked)}
                         name="mapId"
                         color="primary"
                     />
@@ -107,9 +106,7 @@ function MultiDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisua
     const { data: subcategories } = useGetSubcategoriesQuery(undefined)
     const selectionMap = Map(selections.map((selection) => [selection.mapVisualization, selection]))
 
-    const onSelectionToggled = (event: ChangeEvent<HTMLInputElement>) => {
-        const map = maps[parseInt(event.target.value, 10)]
-        const { checked } = event.target
+    const onSelectionToggled = (map: MapVisualization, checked: boolean) => {
         let changedSelections
         if (checked) {
             changedSelections = selectionMap.set(map.id, {

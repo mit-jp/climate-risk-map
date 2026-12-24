@@ -22,7 +22,7 @@ import { useParams } from 'react-router-dom'
 import { getLegendTitle } from './FullMap'
 import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
-import { GeographyType, MapVisualization } from './MapVisualization'
+import { GeographyType, MapVisualization, NonEmptyArray } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
 import {
     GeoId,
@@ -37,7 +37,7 @@ import {
 } from './appSlice'
 import { RootState } from './store'
 
-const getFilename = (selectedMaps: MapVisualization[], isNormalized: boolean) => {
+const getFilename = (selectedMaps: NonEmptyArray<MapVisualization>, isNormalized: boolean) => {
     const unitString = getLegendTitle(selectedMaps, isNormalized)
     if (unitString === 'Mean of selected data') {
         return unitString
@@ -137,7 +137,11 @@ function OverlayCheckBoxes({ overlays }: { overlays: Record<OverlayName, Overlay
     )
 }
 
-function triggerImageDownload(imgURL: string, maps: MapVisualization[], isNormalized: boolean) {
+function triggerImageDownload(
+    imgURL: string,
+    maps: NonEmptyArray<MapVisualization>,
+    isNormalized: boolean
+) {
     const a = document.createElement('a')
     a.download = getFilename(maps, isNormalized)
     a.target = '_blank'
@@ -146,10 +150,15 @@ function triggerImageDownload(imgURL: string, maps: MapVisualization[], isNormal
     a.click()
 }
 
+export type MapsWithData = {
+    data: Map<GeoId, number>
+    maps: NonEmptyArray<MapVisualization>
+}
+
 type Props = {
-    data: Map<GeoId, number> | undefined
+    geographyType: GeographyType | undefined
     isNormalized: boolean
-    maps: MapVisualization[]
+    mapsWithData: MapsWithData | undefined
 }
 
 /**
@@ -189,27 +198,14 @@ export const dataToCsv = (
     )
 }
 
-function MapControls({ data, isNormalized, maps }: Props) {
-    const dispatch = useDispatch()
-    const overlays = useSelector((state: RootState) => state.app.overlays)
-    const detailedView = useSelector((state: RootState) => state.app.detailedView)
-
-    const countyId = useSelector((state: RootState) => state.app.county)
-    const geographyType = maps[0]?.geography_type
-    const region = REGION_FOR[geographyType]
-    const params = useParams()
-    const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
-    const { tabId } = params
+function DownloadButtons({ data, maps, isNormalized }: MapsWithData & { isNormalized: boolean }) {
+    const geographyType = maps[0].geography_type
     const names = useGeoNames(geographyType)
-    // a county stays selected if the map switches to state-level data
-    const countyNames = useGeoNames(countyId !== undefined ? GeographyType.USACounty : undefined)
 
     const downloadData = () => {
-        const csv = data && dataToCsv(geographyType, data, names)
-        if (csv) {
-            const blob = new Blob([csv], { type: 'text/plain;charset=utf-8' })
-            saveAs(blob, `${getFilename(maps, isNormalized)}.csv`)
-        }
+        const csv = dataToCsv(geographyType, data, names)
+        const blob = new Blob([csv], { type: 'text/plain;charset=utf-8' })
+        saveAs(blob, `${getFilename(maps, isNormalized)}.csv`)
     }
 
     const downloadImageSVG = () => {
@@ -251,6 +247,35 @@ function MapControls({ data, isNormalized, maps }: Props) {
 
     return (
         <>
+            <Button variant="outlined" onClick={downloadData}>
+                Download Data
+            </Button>
+            <Button variant="outlined" onClick={downloadImageSVG}>
+                Download Image (SVG)
+            </Button>
+            <Tooltip title="Google Chrome is recommended to download PNG images" arrow>
+                <Button variant="outlined" onClick={downloadImagePNG}>
+                    Download Image (PNG)
+                </Button>
+            </Tooltip>
+        </>
+    )
+}
+
+function MapControls({ geographyType, isNormalized, mapsWithData }: Props) {
+    const dispatch = useDispatch()
+    const overlays = useSelector((state: RootState) => state.app.overlays)
+    const detailedView = useSelector((state: RootState) => state.app.detailedView)
+
+    const countyId = useSelector((state: RootState) => state.app.county)
+    const params = useParams()
+    const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
+    const { tabId } = params
+    // a county stays selected if the map switches to state-level data
+    const countyNames = useGeoNames(countyId !== undefined ? GeographyType.USACounty : undefined)
+
+    return (
+        <>
             <div id={css.countyControls}>
                 {countyId && (
                     <div id="report-card-div">
@@ -288,8 +313,10 @@ function MapControls({ data, isNormalized, maps }: Props) {
             </div>
             <div id={css.mapControls}>
                 <div className={css.overlays} id="map-overlays">
-                    {region === 'USA' && <OverlayCheckBoxes overlays={overlays} />}
-                    {isNormalized && data && (
+                    {geographyType !== undefined && REGION_FOR[geographyType] === 'USA' && (
+                        <OverlayCheckBoxes overlays={overlays} />
+                    )}
+                    {isNormalized && mapsWithData && (
                         <FormControlLabel
                             control={
                                 <Switch
@@ -304,22 +331,12 @@ function MapControls({ data, isNormalized, maps }: Props) {
                     )}
                 </div>
                 <div id="download-buttons">
-                    {data && (
-                        <Button variant="outlined" onClick={downloadData}>
-                            Download Data
-                        </Button>
-                    )}
-                    {data && (
-                        <Button variant="outlined" onClick={downloadImageSVG}>
-                            Download Image (SVG)
-                        </Button>
-                    )}
-                    {data && (
-                        <Tooltip title="Google Chrome is recommended to download PNG images" arrow>
-                            <Button variant="outlined" onClick={downloadImagePNG}>
-                                Download Image (PNG)
-                            </Button>
-                        </Tooltip>
+                    {mapsWithData && (
+                        <DownloadButtons
+                            data={mapsWithData.data}
+                            maps={mapsWithData.maps}
+                            isNormalized={isNormalized}
+                        />
                     )}
                 </div>
             </div>

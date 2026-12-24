@@ -5,10 +5,11 @@ import { Interval } from 'luxon'
 import { feature } from 'topojson-client'
 import type { GeometryCollection } from 'topojson-specification'
 import { MapSelection } from './DataSelector'
-import { mapApi, Tab, TabId } from './MapApi'
+import { mapApi, TabId } from './MapApi'
 import {
     GeographyType,
     getDefaultSelection,
+    getDefaultSource,
     MapType,
     MapVisualization,
     MapVisualizationId,
@@ -61,7 +62,7 @@ interface AppState {
     readonly overlays: Record<OverlayName, Overlay>
     readonly mapSelections: Record<Region, Record<TabId, MapSelection[]>>
     readonly dataWeights: Record<MapVisualizationId, number>
-    readonly tab: Tab | undefined
+    readonly tabId: TabId | undefined
     readonly zoomTo: number | undefined
     readonly county: number | undefined
     readonly detailedView: boolean
@@ -81,7 +82,7 @@ const initialState: AppState = {
         'Critical water habitats': { shouldShow: false },
         'Endangered species': { shouldShow: false },
     },
-    tab: undefined,
+    tabId: undefined,
     mapSelections: { USA: {}, World: {}, EssexMassachusetts: {}, WorldAdm1: {} },
     dataWeights: {},
     zoomTo: undefined,
@@ -91,6 +92,23 @@ const initialState: AppState = {
     county: undefined,
     isTourActive: false,
     hasSeenTour: localStorage.getItem('hasSeenClimateTour') === 'true',
+}
+
+const getTabId = (state: AppState) => {
+    if (state.tabId === undefined) {
+        throw new Error('No tab is selected')
+    }
+    return state.tabId
+}
+
+const findSelection = (state: AppState, mapVisualization: MapVisualizationId) => {
+    const selection = state.mapSelections[state.region][getTabId(state)]?.find(
+        (selection) => selection.mapVisualization === mapVisualization
+    )
+    if (selection === undefined) {
+        throw new Error(`Map visualization ${mapVisualization} is not selected`)
+    }
+    return selection
 }
 
 export const appSlice = createSlice({
@@ -115,8 +133,8 @@ export const appSlice = createSlice({
         setDetailedView: (state, action: PayloadAction<boolean>) => {
             state.detailedView = action.payload
         },
-        setTab: (state, action: PayloadAction<Tab>) => {
-            state.tab = action.payload
+        setTab: (state, action: PayloadAction<TabId>) => {
+            state.tabId = action.payload
         },
         changeWeight: (
             state,
@@ -125,49 +143,47 @@ export const appSlice = createSlice({
             const { mapVisualizationId, weight } = action.payload
             state.dataWeights[mapVisualizationId] = weight
         },
-        changeDateRange: (state, action: PayloadAction<Interval>) => {
-            if (state.tab === undefined) {
-                return
-            }
-            state.mapSelections[state.region][state.tab.id][0].dateRange = action.payload
+        changeDateRange: (
+            state,
+            {
+                payload: { mapVisualization, dateRange },
+            }: PayloadAction<{ mapVisualization: MapVisualizationId; dateRange: Interval }>
+        ) => {
+            findSelection(state, mapVisualization).dateRange = dateRange
         },
-        changeDataSource: (state, action: PayloadAction<number>) => {
-            if (state.tab === undefined) {
-                return
-            }
-            state.mapSelections[state.region][state.tab.id][0].dataSource = action.payload
+        changeDataSource: (
+            state,
+            {
+                payload: { mapVisualization, dataSource },
+            }: PayloadAction<{ mapVisualization: MapVisualizationId; dataSource: number }>
+        ) => {
+            findSelection(state, mapVisualization).dataSource = dataSource
         },
-        changeMapSelection: (state, action: PayloadAction<MapVisualization>) => {
-            if (state.tab === undefined) {
-                return
-            }
-            const selection = state.mapSelections[state.region][state.tab.id][0]
-            const mapVisualization = action.payload
-            selection.mapVisualization = mapVisualization.id
-            const possibleDataSources = Object.values(mapVisualization.sources).map((s) => s.id)
-            if (!possibleDataSources.includes(selection.dataSource)) {
-                selection.dataSource = mapVisualization?.default_source ?? possibleDataSources[0]
-            }
-            const possibleDates = mapVisualization.date_ranges_by_source[selection.dataSource] ?? []
-            if (selection.dateRange && !possibleDates.includes(selection.dateRange)) {
-                if (mapVisualization.default_date_range) {
-                    selection.dateRange = mapVisualization.default_date_range
-                } else {
-                    selection.dateRange = possibleDates.at(-1)!
-                }
-            }
+        /** Selects only this map, keeping the previous source and date range if it has them */
+        changeMapSelection: (state, { payload: map }: PayloadAction<MapVisualization>) => {
+            const tabId = getTabId(state)
+            const previous = state.mapSelections[state.region][tabId]?.[0]
+            const dataSource =
+                previous !== undefined && previous.dataSource in map.sources
+                    ? previous.dataSource
+                    : getDefaultSource(map)
+            const dateRanges = map.date_ranges_by_source[dataSource] ?? []
+            const dateRange =
+                dateRanges.find((range) => previous?.dateRange.equals(range)) ??
+                map.default_date_range ??
+                dateRanges.at(-1)!
+            state.mapSelections[state.region][tabId] = [
+                { mapVisualization: map.id, dataSource, dateRange },
+            ]
 
-            if (!state.tab.normalized && mapVisualization?.map_type === MapType.Bubble) {
+            if (map.map_type === MapType.Bubble) {
                 // don't zoom in to state on bubble map. it's unsupported right now
                 state.zoomTo = undefined
                 state.county = undefined
             }
         },
         setMapSelections: (state, action: PayloadAction<MapSelection[]>) => {
-            if (state.tab === undefined) {
-                return
-            }
-            state.mapSelections[state.region][state.tab.id] = action.payload
+            state.mapSelections[state.region][getTabId(state)] = action.payload
         },
         setWaterwayValue(state, action: PayloadAction<WaterwayValue>) {
             state.waterwayValue = action.payload
@@ -236,18 +252,24 @@ export const appSlice = createSlice({
         },
     },
     extraReducers: (builder) => {
-        builder.addMatcher(mapApi.endpoints.getTabs.matchFulfilled, (state, actions) => {
-            const firstTab = actions.payload[0]
-            state.tab = firstTab
+        builder.addMatcher(mapApi.endpoints.getTabs.matchFulfilled, (state, { payload, meta }) => {
+            const includesDrafts = meta.arg.originalArgs
+            if (!includesDrafts) {
+                state.tabId = payload[0]?.id
+            }
         })
         builder.addMatcher(
             mapApi.endpoints.getMapVisualizations.matchFulfilled,
-            (state, actions) => {
-                Object.entries(actions.payload).forEach(([tabId, mapVisualizations]) => {
+            (state, { payload, meta }) => {
+                const { geographyType } = meta.arg.originalArgs
+                if (geographyType === undefined) {
+                    return
+                }
+                Object.entries(payload).forEach(([tabId, mapVisualizations]) => {
                     const firstMap = Object.values(mapVisualizations).reduce((a, b) =>
                         a.order < b.order ? a : b
                     )
-                    state.mapSelections[state.region][Number(tabId)] = [
+                    state.mapSelections[REGION_FOR[geographyType]][Number(tabId)] = [
                         getDefaultSelection(firstMap),
                     ]
                 })
@@ -304,7 +326,12 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
     const idLength = { USA: 2, World: 3, EssexMassachusetts: 10, WorldAdm1: 1 }[map.region]
     const zoomToId = String(zoomTo).padStart(idLength, '0')
 
-    const bounds = geoPath().bounds(features[zoomToId])
+    const zoomToFeature = features[zoomToId]
+    if (zoomToFeature === undefined) {
+        return undefined
+    }
+
+    const bounds = geoPath().bounds(zoomToFeature)
     const dx = bounds[1][0] - bounds[0][0]
     const dy = bounds[1][1] - bounds[0][1]
     const x = (bounds[0][0] + bounds[1][0]) / 2
@@ -316,12 +343,11 @@ const generateMapTransform = (zoomTo: number | undefined, map: GeoMap | undefine
 }
 
 // Selectors
-export const selectSelectedTab = (state: RootState) => state.app.tab
 export const selectSelections = (state: RootState) => {
-    if (state.app.tab === undefined) {
+    if (state.app.tabId === undefined) {
         return []
     }
-    const mapSelections = state.app.mapSelections[state.app.region][state.app.tab.id]
+    const mapSelections = state.app.mapSelections[state.app.region][state.app.tabId]
     if (mapSelections === undefined) {
         return []
     }

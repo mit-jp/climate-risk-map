@@ -7,6 +7,7 @@ import EmptyMap from '../EmptyMap'
 import FullMap from '../FullMap'
 import {
     Tab,
+    TabId,
     useDeleteMapVisualizationMutation,
     useGetDataQuery,
     useGetDatasetsQuery,
@@ -44,7 +45,8 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
     const [unpublish] = useUnpublishMapVisualizationMutation()
     const { data: datasets } = useGetDatasetsQuery(undefined)
     const { data } = useGetDataQuery(queryParams ?? skipToken)
-    const [publishTo, setPublishTo] = useState(tabs[0].id)
+    const [chosenTabId, setChosenTabId] = useState<TabId>()
+    const publishTab = tabs.find(({ id }) => id === chosenTabId) ?? tabs[0]
     const processedData = useMemo(
         () =>
             data && selection
@@ -100,32 +102,47 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
                 <>
                     <EditorMapDescription selectedMap={selection} />
                     <div className={css.publishArea}>
-                        {isDraft && (
-                            <Select
-                                value={publishTo}
-                                onChange={(event) => setPublishTo(event.target.value as number)}
-                            >
-                                {tabs.map(({ id, name }) => (
-                                    <MenuItem key={id} value={id}>
-                                        {name}
-                                    </MenuItem>
-                                ))}
-                            </Select>
+                        {isDraft && publishTab && (
+                            <>
+                                <Select
+                                    value={publishTab.id}
+                                    onChange={(event) =>
+                                        setChosenTabId(event.target.value as TabId)
+                                    }
+                                >
+                                    {tabs.map(({ id, name }) => (
+                                        <MenuItem key={id} value={id}>
+                                            {name}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                                <Button
+                                    className={css.publishButton}
+                                    onClick={() =>
+                                        publish({
+                                            map_visualization: selection.id,
+                                            category: publishTab.id,
+                                        })
+                                    }
+                                    variant="contained"
+                                    color="secondary"
+                                >
+                                    Publish
+                                </Button>
+                            </>
                         )}
-                        <Button
-                            className={css.publishButton}
-                            onClick={() => {
-                                const id = {
-                                    map_visualization: selection.id,
-                                    category: isDraft ? publishTo : tab.id,
+                        {!isDraft && (
+                            <Button
+                                className={css.publishButton}
+                                onClick={() =>
+                                    unpublish({ map_visualization: selection.id, category: tab.id })
                                 }
-                                isDraft ? publish(id) : unpublish(id)
-                            }}
-                            variant="contained"
-                            color={isDraft ? 'secondary' : 'error'}
-                        >
-                            {isDraft ? 'Publish' : 'Unpublish'}
-                        </Button>
+                                variant="contained"
+                                color="error"
+                            >
+                                Unpublish
+                            </Button>
+                        )}
                     </div>
 
                     {isDraft && (

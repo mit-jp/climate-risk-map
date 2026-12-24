@@ -1,6 +1,5 @@
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { Accordion, AccordionDetails, AccordionSummary } from '@mui/material'
-import { ChangeEvent } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import css from './DataSelector.module.css'
 import DataSourceSelector from './DatasetSelector'
@@ -18,30 +17,6 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
     const dispatch = useDispatch()
     const { data: subcategories } = useGetSubcategoriesQuery(undefined)
 
-    const onDataSourceChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const dataset = parseInt(event.target.value, 10)
-        dispatch(changeDataSource(dataset))
-    }
-    const onMapSelectionChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const mapVisualizationId = parseInt(event.target.value, 10)
-        dispatch(changeMapSelection(maps[mapVisualizationId]))
-    }
-
-    const shouldShowYearSelector = (map: MapVisualization) =>
-        selection !== undefined &&
-        selection.mapVisualization === map.id &&
-        map.date_ranges_by_source[selection.dataSource].length > 1
-
-    const shouldShowYearLabel = (map: MapVisualization) =>
-        selection !== undefined &&
-        selection.mapVisualization === map.id &&
-        map.date_ranges_by_source[selection.dataSource].length === 1
-
-    const shouldShowDatasets = (map: MapVisualization) =>
-        selection !== undefined &&
-        selection.mapVisualization === map.id &&
-        Object.keys(map.sources).length > 1
-
     const isEmpty = (subcategoryId: number) =>
         Object.values(maps).filter((map) => map.subcategory === subcategoryId).length === 0
 
@@ -50,41 +25,55 @@ function SingleDataSelector({ maps }: { maps: Record<MapVisualizationId, MapVisu
         Object.values(maps).length > 0 &&
         Object.values(maps).every((m) => m.geography_type === GeographyType.World)
 
-    const renderMapEntry = (map: MapVisualization) => (
-        <div key={map.id}>
-            <input
-                className={css.input}
-                id={map.id.toString()}
-                checked={selection?.mapVisualization === map.id}
-                type="radio"
-                value={map.id}
-                onChange={onMapSelectionChange}
-                name="dataGroup"
-            />
-            <label className={css.label} htmlFor={map.id.toString()}>
-                <div className={css.name}>{map.displayName}</div>
-                {selection !== undefined && shouldShowYearLabel(map) && (
-                    <div className={css.year}>{readable(selection.dateRange)}</div>
+    const renderMapEntry = (map: MapVisualization) => {
+        const selected = selection?.mapVisualization === map.id ? selection : undefined
+        const years = (selected && map.date_ranges_by_source[selected.dataSource]) ?? []
+        const dataSources = Object.values(map.sources)
+        return (
+            <div key={map.id}>
+                <input
+                    className={css.input}
+                    id={map.id.toString()}
+                    checked={selected !== undefined}
+                    type="radio"
+                    value={map.id}
+                    onChange={() => dispatch(changeMapSelection(map))}
+                    name="dataGroup"
+                />
+                <label className={css.label} htmlFor={map.id.toString()}>
+                    <div className={css.name}>{map.displayName}</div>
+                    {selected && years.length === 1 && (
+                        <div className={css.year}>{readable(selected.dateRange)}</div>
+                    )}
+                </label>
+                {selected && years.length > 1 && (
+                    <YearSelector
+                        id={map.id.toString()}
+                        years={years}
+                        selectedYear={selected.dateRange}
+                        onChange={(dateRange) =>
+                            dispatch(changeDateRange({ mapVisualization: map.id, dateRange }))
+                        }
+                    />
                 )}
-            </label>
-            {selection !== undefined && shouldShowYearSelector(map) && (
-                <YearSelector
-                    id={map.id.toString()}
-                    years={map.date_ranges_by_source[selection.dataSource]}
-                    selectedYear={selection.dateRange}
-                    onChange={(dateRange) => dispatch(changeDateRange(dateRange))}
-                />
-            )}
-            {selection !== undefined && shouldShowDatasets(map) && (
-                <DataSourceSelector
-                    id={map.id.toString()}
-                    dataSources={Object.values(map.sources)}
-                    selectedDataSource={selection.dataSource}
-                    onSelectionChange={onDataSourceChange}
-                />
-            )}
-        </div>
-    )
+                {selected && dataSources.length > 1 && (
+                    <DataSourceSelector
+                        id={map.id.toString()}
+                        dataSources={dataSources}
+                        selectedDataSource={selected.dataSource}
+                        onSelectionChange={(dataSource) =>
+                            dispatch(
+                                changeDataSource({
+                                    mapVisualization: map.id,
+                                    dataSource: dataSource.id,
+                                })
+                            )
+                        }
+                    />
+                )}
+            </div>
+        )
+    }
 
     const getDataList = (filterFn: (map: MapVisualization) => boolean) =>
         Object.values(maps)
