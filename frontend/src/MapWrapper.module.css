@@ -4,6 +4,12 @@
     width: 100%;
 }
 
+.note {
+    font-size: var(--size-2xs);
+    color: var(--color-text-muted);
+    margin: 0 var(--size-m) var(--size-m);
+}
+
 /* no min width if screen is small */
 @media (max-width: 600px) {
     .map {

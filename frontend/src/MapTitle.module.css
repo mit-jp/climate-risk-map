@@ -32,38 +32,3 @@
     gap: var(--size-4xs);
     margin: 0 0 var(--size-m);
 }
-
-.warning {
-    background-color: color-mix(in srgb, var(--error) 8%, transparent);
-    border: 2px solid var(--error);
-    border-radius: var(--radius);
-    padding: var(--size-m);
-    margin: var(--size-m) auto;
-    display: block;
-    width: fit-content;
-    text-align: center;
-}
-
-.warning.zoomed {
-    animation: backgroundFlash 0.5s ease-in-out 2;
-}
-
-@keyframes backgroundFlash {
-    0%,
-    100% {
-        background-color: color-mix(in srgb, var(--error) 8%, transparent);
-    }
-    50% {
-        background-color: color-mix(in srgb, var(--error) 30%, transparent);
-    }
-}
-
-.warning h3 {
-    color: var(--error);
-    margin: 0 0 var(--size-4xs) 0;
-}
-
-.warning p {
-    color: var(--error);
-    margin: 0;
-}

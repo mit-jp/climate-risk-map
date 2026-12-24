@@ -40,30 +40,14 @@ const getSubtitle = (
 type Props = {
     selectedMapVisualizations: MapVisualization[]
     isNormalized: boolean
-    showStateLevelWarning: boolean
-    statesWithMismatchedCounties: GeoId[]
 }
 
-const list = (names: string[]) =>
-    names.length < 3
-        ? names.join(' and ')
-        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-
-function MapTitle({
-    selectedMapVisualizations,
-    isNormalized,
-    showStateLevelWarning,
-    statesWithMismatchedCounties,
-}: Props) {
-    const zoomTo = useSelector((state: RootState) => state.app.zoomTo)
+function MapTitle({ selectedMapVisualizations, isNormalized }: Props) {
     const countyId = useSelector((state: RootState) => state.app.county)
     const region = useSelector((state: RootState) => state.app.region)
     const { tabId } = useParams()
     const counties = useGeoNames(countyId ? GeographyType.USACounty : undefined)
     const subtitle = getSubtitle(countyId, region, counties)
-    const states = useGeoNames(
-        statesWithMismatchedCounties.length > 0 ? GeographyType.USAState : undefined
-    )
 
     return (
         <>
@@ -93,26 +77,6 @@ function MapTitle({
                 </div>
             ) : (
                 <p className={css.subtitle}>{subtitle}</p>
-            )}
-            {showStateLevelWarning && (
-                <div className={`${css.warning} ${zoomTo ? css.zoomed : ''}`}>
-                    <h3>Data Limitation Notice</h3>
-                    <p>
-                        This dataset contains state-level data. <br /> For accurate analysis, we
-                        have disabled state analysis while state-level data is enabled.
-                    </p>
-                </div>
-            )}
-            {states && (
-                <div className={css.warning}>
-                    <h3>Some counties can&apos;t be combined</h3>
-                    <p>
-                        The counties of{' '}
-                        {list(statesWithMismatchedCounties.map((id) => states.get(id)?.name ?? ''))}{' '}
-                        changed, and this data is from before and after the change. <br />
-                        The counties that changed are left blank.
-                    </p>
-                </div>
             )}
         </>
     )
