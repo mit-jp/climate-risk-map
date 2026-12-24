@@ -3,8 +3,8 @@ use crate::controller::csv_converter;
 use crate::model::data::SourceAndDate;
 use actix_web::delete;
 use actix_web::{get, web, HttpResponse, Responder};
-use chrono::NaiveDate;
 use serde::Deserialize;
+use time::Date;
 
 pub fn init(cfg: &mut web::ServiceConfig) {
     cfg.service(get_by_dataset);
@@ -20,8 +20,8 @@ pub fn init_editor(cfg: &mut web::ServiceConfig) {
 #[derive(Deserialize, Debug)]
 struct Info {
     source: i32,
-    start_date: NaiveDate,
-    end_date: NaiveDate,
+    start_date: Date,
+    end_date: Date,
 }
 
 #[derive(Deserialize)]
@@ -142,10 +142,10 @@ async fn delete(app_state: web::Data<AppState<'_>>, dataset: web::Path<i32>) -> 
 #[cfg(test)]
 mod tests {
     use super::{init_editor, PercentileInfo};
+    use crate::date::from_ymd;
     use crate::model::map_visualization::Json;
     use crate::{dao::Database, AppState};
     use actix_web::{test, web, App};
-    use chrono::{Datelike, NaiveDate};
     use sqlx::{PgPool, Row};
     use std::sync::{Arc, Mutex};
 
@@ -170,8 +170,8 @@ mod tests {
             .get(0);
             source_ids.push(source_id);
         }
-        let year_start = |year: i32| NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
-        let year_end = |year: i32| NaiveDate::from_ymd_opt(year, 12, 31).unwrap();
+        let year_start = |year: i32| from_ymd(year, 1, 1).unwrap();
+        let year_end = |year: i32| from_ymd(year, 12, 31).unwrap();
         let dataset_id: i32 = sqlx::query(
             "INSERT INTO dataset (short_name, name, description, units, geography_type)
             VALUES ('percentile_test', 'Percentile Test', 't', 't', 1) RETURNING id",
@@ -232,7 +232,11 @@ mod tests {
         let mut resolutions = Vec::new();
         for percentiles in [
             database.data.percentile(info()).await.unwrap(),
-            database.data.percentile_within_parent(info()).await.unwrap(),
+            database
+                .data
+                .percentile_within_parent(info())
+                .await
+                .unwrap(),
         ] {
             let percentile = percentiles
                 .into_iter()

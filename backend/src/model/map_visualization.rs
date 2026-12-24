@@ -1,11 +1,11 @@
 use super::color_palette::ColorPalette;
 use super::data_source::{DataSource, DatedSource};
 use super::scale_type;
-use chrono::NaiveDate;
 use derive_more::Display;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::collections::BTreeMap;
+use time::Date;
 
 #[derive(Debug, Display)]
 pub struct Error {
@@ -118,8 +118,8 @@ pub struct MapVisualization {
     pub legend_formatter_type: Option<i32>,
     pub legend_decimals: Option<i16>,
     pub show_pdf: bool,
-    pub default_start_date: Option<NaiveDate>,
-    pub default_end_date: Option<NaiveDate>,
+    pub default_start_date: Option<Date>,
+    pub default_end_date: Option<Date>,
     pub default_source: Option<i32>,
     pub order: i16,
     pub color_domain: Vec<f64>,
@@ -315,8 +315,8 @@ impl SourceDateRanges {
 
 #[derive(FromRow, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Debug)]
 pub struct DateRange {
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 #[cfg(test)]
@@ -366,21 +366,21 @@ mod tests {
         )
     }
 
-    fn dated_source(id: i32, month: u32) -> DatedSource {
+    fn dated_source(id: i32, month: u8) -> DatedSource {
         DatedSource {
             id,
             name: id.to_string(),
             description: id.to_string(),
             link: id.to_string(),
-            start_date: NaiveDate::from_ymd_opt(2019, month, 1).unwrap(),
-            end_date: NaiveDate::from_ymd_opt(2020, month, 1).unwrap(),
+            start_date: crate::date::from_ymd(2019, month, 1).unwrap(),
+            end_date: crate::date::from_ymd(2020, month, 1).unwrap(),
         }
     }
 
-    fn date_range(month: u32) -> DateRange {
+    fn date_range(month: u8) -> DateRange {
         DateRange {
-            start_date: NaiveDate::from_ymd_opt(2019, month, 1).unwrap(),
-            end_date: NaiveDate::from_ymd_opt(2020, month, 1).unwrap(),
+            start_date: crate::date::from_ymd(2019, month, 1).unwrap(),
+            end_date: crate::date::from_ymd(2020, month, 1).unwrap(),
         }
     }
 
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(result.default_source.default_date_range, date_range(2))
     }
 
-    fn with_defaults(source: i32, month: u32) -> MapVisualization {
+    fn with_defaults(source: i32, month: u8) -> MapVisualization {
         let (map_visualization, _) = get_models(vec![]);
         MapVisualization {
             default_source: Some(source),

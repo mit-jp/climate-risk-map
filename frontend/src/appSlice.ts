@@ -161,7 +161,7 @@ export const appSlice = createSlice({
             const selection = toMapSelection(resolveSelection(mapVisualization, selections[0]))
             state.mapSelections[state.region][state.tab.id] = [selection, ...selections.slice(1)]
 
-            if (mapVisualization?.map_type === MapType.Bubble) {
+            if (!state.tab.normalized && mapVisualization?.map_type === MapType.Bubble) {
                 // don't zoom in to state on bubble map. it's unsupported right now
                 state.zoomTo = undefined
                 state.county = undefined

@@ -70,6 +70,7 @@ const server = setupServer(
     rest.get('/api/data-category', (_, res, ctx) =>
         res(ctx.json([{ id: 9, name: 'health', normalized: false }]))
     ),
+    rest.get('/api/subcategory', (_, res, ctx) => res(ctx.json([{ id: 1, name: 'air' }]))),
     rest.get('/api/map-visualization/71/data', (_, res, ctx) => res(ctx.text('id,value\n1,1'))),
     rest.get('*.json', (_, res, ctx) => res(ctx.json(jsonFile))),
     rest.get('/api/data/:id', (_, res, ctx) => res(ctx.text('state_id,county_id,value'))),

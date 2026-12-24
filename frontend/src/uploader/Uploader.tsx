@@ -116,6 +116,8 @@ function Error({
                 return <p>Invalid metadata: {e.info}</p>
             case 'MissingFile':
                 return <p>Missing file</p>
+            case 'FileTooLarge':
+                return <p>The file is too large. The limit is 50 MB.</p>
             case 'Internal':
                 return <p>Something went wrong on the server. Contact an admin.</p>
             case 'InvalidDate':
@@ -132,6 +134,25 @@ function Error({
                         End date {e.info.end_date} is before start date {e.info.start_date} on row{' '}
                         {e.info.row}
                     </p>
+                )
+            case 'MixedCountyVintages':
+                return (
+                    <>
+                        <p>
+                            Counties change over time, and column {e.info.dataset} has both an old
+                            county and a newer one for {e.info.start_date} to {e.info.end_date}:
+                        </p>
+                        <ul>
+                            <li>
+                                {e.info.earlier.name} ({e.info.earlier.id}), which was a county
+                                until {e.info.earlier.until}
+                            </li>
+                            <li>
+                                {e.info.later.name} ({e.info.later.id}), which has been a county
+                                since {e.info.later.since}
+                            </li>
+                        </ul>
+                    </>
                 )
             default: {
                 const exhaustiveCheck: never = e

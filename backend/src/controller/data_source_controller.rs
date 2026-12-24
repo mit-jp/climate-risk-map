@@ -65,12 +65,13 @@ impl actix_web::error::ResponseError for Error {
 mod tests {
     use super::*;
     use crate::dao::Database;
+    use crate::date::from_ymd;
     use crate::AppState;
     use actix_web::http::StatusCode;
     use actix_web::{test, App};
-    use chrono::NaiveDate;
     use sqlx::PgPool;
     use std::sync::{Arc, Mutex};
+    use time::Date;
 
     struct Seed {
         source_id: i32,
@@ -164,10 +165,7 @@ mod tests {
     }
 
     /// The default source and the start of the default date range
-    async fn defaults(
-        pool: &PgPool,
-        map_visualization_id: i32,
-    ) -> (Option<i32>, Option<NaiveDate>) {
+    async fn defaults(pool: &PgPool, map_visualization_id: i32) -> (Option<i32>, Option<Date>) {
         let row = sqlx::query!(
             "SELECT default_source, default_start_date FROM map_visualization WHERE id = $1",
             map_visualization_id
@@ -233,7 +231,7 @@ mod tests {
         );
         assert_eq!(
             defaults(&pool, seed.map_visualization_id).await,
-            (Some(seed.source_id), NaiveDate::from_ymd_opt(2020, 1, 1)),
+            (Some(seed.source_id), from_ymd(2020, 1, 1)),
             "defaults should be rolled back"
         );
     }

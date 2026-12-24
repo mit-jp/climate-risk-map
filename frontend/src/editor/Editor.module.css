@@ -81,3 +81,11 @@
     text-align: center;
     font-style: italic;
 }
+
+.palette-swatch {
+    flex: none;
+    width: 5em;
+    height: 1.25em;
+    margin-right: 0.75em;
+    border-radius: 3px;
+}

@@ -8,12 +8,14 @@ import DataSourceDescription from './DataSourceDescription'
 import EmptyMap from './EmptyMap'
 import { getLegendFormatter } from './Formatter'
 import FullMap, { getLegendTitle } from './FullMap'
+import { useGeoNames } from './GeoNames'
 import Legend from './Legend'
 import { useGetDataQuery } from './MapApi'
 import MapControls from './MapControls'
 import MapTitle, { EmptyMapTitle } from './MapTitle'
 import MapTooltip from './MapTooltip'
 import {
+    GeographyType,
     getDataQueryParams,
     isNonEmpty,
     MapType,
@@ -25,6 +27,7 @@ import {
 import css from './MapWrapper.module.css'
 import Overlays from './Overlays'
 import ProbabilityDensity from './ProbabilityDensity'
+import { mismatchedCounties } from './USACounties'
 import { clickMap, selectMapTransform, selectSelections, stateId } from './appSlice'
 import { RootState } from './store'
 
@@ -109,25 +112,35 @@ function MapWrapper({
         }
         return false
     }, [data, maps, tab])
-    const processedData = useMemo(
+    // Counties that changed between Census vintages can't be combined if the selected data has
+    // different versions of them, so they're left out.
+    const mismatched = useMemo(
         () =>
-            data
-                ? DataProcessor({
-                      data,
-                      params: maps.map((map) => ({
-                          mapId: map.id,
-                          weight: dataWeights[map.id],
-                          invertNormalized: map.invert_normalized,
-                      })),
-                      normalize: isNormalized,
-                      filter:
-                          zoomTo && region === 'USA' && !isStateLevelOnlyData
-                              ? (geoId) => stateId(geoId) === zoomTo
-                              : undefined,
-                  })
+            data && map?.region === 'USA'
+                ? mismatchedCounties(
+                      map.topoJson,
+                      maps.map(({ id }) => data.get(id) ?? [])
+                  )
                 : undefined,
-        [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData]
+        [data, map, maps]
     )
+    const states = useGeoNames(mismatched?.size ? GeographyType.USAState : undefined)
+    const processedData = useMemo(() => {
+        const isInZoom = (geoId: number) =>
+            !(zoomTo && region === 'USA' && !isStateLevelOnlyData) || stateId(geoId) === zoomTo
+        return data
+            ? DataProcessor({
+                  data,
+                  params: maps.map((map) => ({
+                      mapId: map.id,
+                      weight: dataWeights[map.id],
+                      invertNormalized: map.invert_normalized,
+                  })),
+                  normalize: isNormalized,
+                  filter: (geoId) => isInZoom(geoId) && !mismatched?.has(geoId),
+              })
+            : undefined
+    }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
     const dataSource = resolvedSelections[0]?.data?.source
     const getLegendTicks = (selectedMaps: NonEmptyArray<MapVisualization>, isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
@@ -142,11 +155,7 @@ function MapWrapper({
         <>
             <div className={css.map}>
                 {maps.length > 0 ? (
-                    <MapTitle
-                        selectedMapVisualizations={maps}
-                        isNormalized={isNormalized}
-                        showStateLevelWarning={isStateLevelOnlyData}
-                    />
+                    <MapTitle selectedMapVisualizations={maps} isNormalized={isNormalized} />
                 ) : (
                     <EmptyMapTitle />
                 )}
@@ -241,6 +250,25 @@ function MapWrapper({
                             )
                         })()}
                 </svg>
+                {isStateLevelOnlyData && (
+                    <p className={css.note}>
+                        You can&apos;t zoom into a state while state-level data is selected.
+                    </p>
+                )}
+                {states && (
+                    <p className={css.note}>
+                        The counties of{' '}
+                        {new Intl.ListFormat('en').format(
+                            new Set(
+                                [...(mismatched ?? [])].map(
+                                    (county) => states.get(stateId(county))?.name ?? ''
+                                )
+                            )
+                        )}{' '}
+                        changed, and this data is from before and after the change. The counties
+                        that changed are left blank.
+                    </p>
+                )}
                 {map && (
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}

@@ -162,7 +162,7 @@ export default function ReportCard() {
                 County Report Card
                 {categories &&
                     categoryId !== undefined &&
-                    `: ${categories[categoryId]?.name ?? ''}`}
+                    `: ${categories.find(({ id }) => id === categoryId)?.name ?? ''}`}
             </h1>
             <Autocomplete
                 id={css.countyAutocomplete}

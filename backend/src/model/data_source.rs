@@ -1,8 +1,8 @@
 use std::fmt::{Display, Formatter};
 
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use time::Date;
 
 #[derive(FromRow, Deserialize, Serialize, PartialEq, Debug)]
 pub struct DataSource {
@@ -25,8 +25,8 @@ pub struct DatedSource {
     pub name: String,
     pub description: String,
     pub link: String,
-    pub start_date: NaiveDate,
-    pub end_date: NaiveDate,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 #[derive(Deserialize, Serialize)]
