@@ -14,6 +14,7 @@ import { GeographyType, useGetDatasetsQuery } from '../MapApi'
 import ColumnEditor from './ColumnEditor'
 import css from './Uploader.module.css'
 import { Dataset, deleteDataset, onDatasetChange, setExistingDataset } from './uploaderSlice'
+import { LINK_HINT } from '../DescriptionText'
 
 const INPUT_MARGIN = { margin: '0.5em 0' }
 
@@ -120,6 +121,7 @@ export default function DatasetEditor({
                             multiline
                             fullWidth
                             label="Description"
+                            helperText={LINK_HINT}
                             value={dataset.description}
                             onChange={(e) =>
                                 dispatch(

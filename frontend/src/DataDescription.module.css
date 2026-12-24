@@ -5,3 +5,7 @@
 .data-description button.shown {
     color: #fbfbfb;
 }
+
+.data-description a {
+    overflow-wrap: anywhere;
+}

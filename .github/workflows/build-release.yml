@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The merge queue waits on this run's checks. Without it, queued PRs never merge.
+  merge_group:
+    branches: [main]
 env:
   CARGO_TERM_COLOR: always
 
