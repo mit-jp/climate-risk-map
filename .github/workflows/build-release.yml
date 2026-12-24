@@ -11,7 +11,39 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The merge queue builds and tests the exact commit it then pushes to main.
+  # This finds that run, so the push can deploy its artifacts instead of
+  # building them again. No run-id means the build jobs run as usual.
+  find-queue-build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - uses: actions/checkout@v7
+      # PRs and the merge queue can only restore caches saved on main, so main
+      # has to build when it has no cache for this Cargo.lock. Otherwise every
+      # later run compiles all the dependencies.
+      - id: find
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: ${{ runner.os }}-cargo-dependencies-${{ hashFiles('**/Cargo.lock') }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          caches=$(gh api "$api/caches?ref=refs/heads/main&key=$CACHE_KEY" --jq .total_count)
+          run_id=$(gh api "$api/workflows/build-release.yml/runs?event=merge_group&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
+          echo "main caches: $caches, merge queue run: ${run_id:-none}"
+          if [ "$caches" -eq 0 ] || [ -z "$run_id" ]; then exit 0; fi
+          has_artifacts=$(gh api "$api/runs/$run_id/artifacts" --jq '["backend", "frontend"] - [.artifacts[] | select(.expired | not) | .name] == []')
+          if [ "$has_artifacts" = true ]; then echo "run-id=$run_id" >> "$GITHUB_OUTPUT"; fi
+
   build-backend:
+    needs: find-queue-build
+    if: ${{ !cancelled() && !needs.find-queue-build.outputs.run-id }}
     runs-on: ubuntu-22.04
 
     env:
@@ -109,6 +141,8 @@ jobs:
         working-directory: backend
 
   build-frontend:
+    needs: find-queue-build
+    if: ${{ !cancelled() && !needs.find-queue-build.outputs.run-id }}
     runs-on: ubuntu-22.04
 
     steps:
@@ -149,7 +183,11 @@ jobs:
           path: frontend/build
 
   deploy-development:
-    if: github.event_name == 'pull_request'
+    # Without !cancelled(), GitHub skips this job because find-queue-build is
+    # skipped on PRs.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      needs.build-backend.result == 'success' && needs.build-frontend.result == 'success'
     # Run dev deploys one at a time. Two at once interleave on the server: one
     # drops the database while the other is still migrating it, and the
     # backend can come up on one PR's build against another PR's schema.
@@ -197,7 +235,12 @@ jobs:
             systemctl --user start container-crm_backend.service
 
   deploy-production:
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      (needs.find-queue-build.outputs.run-id ||
+      (needs.build-backend.result == 'success' && needs.build-frontend.result == 'success'))
+    permissions:
+      actions: read
     environment:
       name: production
       url: https://est.mit.edu
@@ -205,12 +248,14 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
-    needs: [build-backend, build-frontend]
+    needs: [find-queue-build, build-backend, build-frontend]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: ${{ github.sha }}
+          run-id: ${{ needs.find-queue-build.outputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: extract backend
         run: |
