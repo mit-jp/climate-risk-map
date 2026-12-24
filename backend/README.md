@@ -24,7 +24,9 @@ Environment variables overwrite anything in the `.env` file. The `.env` file is 
 
 `sqlx migrate run` to run a new migration.
 
-Two baseline migrations hold the schema as of December 2026 and the rows that the code refers to by id, such as the map types. Everything else, from regions to tabs, is in [`seed/`](seed), which only `init_db.sh` and the dev server load. Add datasets and their data through the app, not in a migration.
+Two baseline migrations hold the schema as of December 2026 and the rows that the code refers to by id, such as the map types. [`seed/`](seed), which only `init_db.sh` and the dev server load, has every region and a few example rows for everything else: enough to try each feature of the app, but not production's data. Add datasets and their data through the app, not in a migration.
+
+Don't refer to a dataset, source, tab, map or subcategory by its id in code or a migration. Those ids differ between databases, and people can delete the rows.
 
 CI and the database tests don't load the seed, so migrations have to work on empty tables too. For example, a migration that adds counties has to skip those whose state isn't there. Tests insert the regions and content that they need.
 

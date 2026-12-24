@@ -74,8 +74,7 @@ then
   sqlx migrate run --target-version 20210603214656
   psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 \
     -c "\copy geo_id (geography_type, id, name, parent_geography_type, parent_id, since, until) from seed/geo_id.csv csv header" \
-    -f seed/content.sql \
-    -c "\copy data (dataset, source, start_date, end_date, geography_type, id, value) from seed/data.csv csv header"
+    -f seed/content.sql
 fi
 sqlx migrate run
 

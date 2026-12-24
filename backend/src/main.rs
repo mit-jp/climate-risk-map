@@ -20,7 +20,6 @@ const BASELINE: i64 = 20210603214656;
 /// Example rows for the tables as `BASELINE` creates them.
 static SEED_REGIONS: &[u8] = include_bytes!("../seed/geo_id.csv");
 const SEED_CONTENT: &str = include_str!("../seed/content.sql");
-static SEED_DATA: &[u8] = include_bytes!("../seed/data.csv");
 
 const USAGE: &str = "usage: climate_risk_map [migrate|dangerously-reset-database]
 
@@ -82,29 +81,17 @@ async fn reset() -> Result<(), Box<dyn Error>> {
 }
 
 async fn seed(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let regions = copy_csv(
-        pool,
-        "COPY geo_id (geography_type, id, name, parent_geography_type, parent_id, since, until)
-        FROM STDIN (FORMAT csv, HEADER)",
-        SEED_REGIONS,
-    )
-    .await?;
+    let mut regions = pool
+        .copy_in_raw(
+            "COPY geo_id (geography_type, id, name, parent_geography_type, parent_id, since, until)
+            FROM STDIN (FORMAT csv, HEADER)",
+        )
+        .await?;
+    regions.send(SEED_REGIONS).await?;
+    regions.finish().await?;
     sqlx::raw_sql(SEED_CONTENT).execute(pool).await?;
-    let data = copy_csv(
-        pool,
-        "COPY data (dataset, source, start_date, end_date, geography_type, id, value)
-        FROM STDIN (FORMAT csv, HEADER)",
-        SEED_DATA,
-    )
-    .await?;
-    println!("Loaded {regions} regions and {data} rows of data.");
+    println!("Loaded the seed.");
     Ok(())
-}
-
-async fn copy_csv(pool: &PgPool, statement: &str, csv: &[u8]) -> Result<u64, sqlx::Error> {
-    let mut copy = pool.copy_in_raw(statement).await?;
-    copy.send(csv).await?;
-    copy.finish().await
 }
 
 async fn serve() -> std::io::Result<()> {
