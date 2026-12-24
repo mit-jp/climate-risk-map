@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 pub mod config;
 pub mod controller;
 pub mod dao;
+pub mod date;
 pub mod model;
 
 pub struct AppState<'a> {

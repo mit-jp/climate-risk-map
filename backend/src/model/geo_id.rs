@@ -36,3 +36,11 @@ pub struct County {
     pub id: i64,
     pub name: String,
 }
+
+#[derive(FromRow, Serialize, Debug, PartialEq, Eq, Clone)]
+pub struct CountyVintageRange {
+    pub id: i64,
+    pub name: String,
+    pub since: Option<i16>,
+    pub until: Option<i16>,
+}

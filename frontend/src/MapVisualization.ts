@@ -201,9 +201,11 @@ export const getDefaultDateRange = (mapVisualization: MapVisualization) =>
     mapVisualization.default_date_range ??
     mapVisualization.date_ranges_by_source[getDefaultSource(mapVisualization)].at(-1)!
 
-export const getDataQueryParams = (mapVisualization: MapVisualization): DataQueryParams[] => {
+export const getDataQueryParams = (
+    mapVisualization: MapVisualization,
+    dateRange: Interval
+): DataQueryParams[] => {
     const source = getDefaultSource(mapVisualization)
-    const dateRange = getDefaultDateRange(mapVisualization)
     return [
         {
             mapVisualization: mapVisualization.id,

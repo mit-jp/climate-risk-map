@@ -4,22 +4,77 @@ import {
     FormControl,
     FormControlLabel,
     FormLabel,
+    MenuItem,
     Radio,
     RadioGroup,
     TextField,
 } from '@mui/material'
-import { ascending } from 'd3'
+import { ascending, quantize } from 'd3'
 import { useState } from 'react'
+import { paletteInterpolator } from '../Color'
 import {
     useGetColorPalettesQuery,
     useGetScaleTypesQuery,
     useUpdateMapVisualizationMutation,
     useGetSubcategoriesQuery,
 } from '../MapApi'
-import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
+import { ColorPalette, FormatterType, MapType, MapVisualization } from '../MapVisualization'
 import css from './Editor.module.css'
 
 const INPUT_MARGIN = { margin: '0.5em 0' }
+
+const BUBBLE_COLORS = [
+    { name: 'Black', value: '#000000' },
+    { name: 'Green', value: 'rgb(34, 139, 69)' },
+    { name: 'Blue', value: 'rgb(33, 113, 181)' },
+    { name: 'Red', value: 'rgb(203, 24, 29)' },
+    { name: 'Orange', value: 'rgb(217, 72, 1)' },
+    { name: 'Purple', value: 'rgb(106, 81, 163)' },
+]
+
+function ColorSwatch({ color }: { color: string }) {
+    return (
+        <span
+            style={{
+                display: 'inline-block',
+                width: '1em',
+                height: '1em',
+                borderRadius: '50%',
+                marginRight: '0.5em',
+                verticalAlign: 'middle',
+                backgroundColor: color,
+            }}
+        />
+    )
+}
+
+function PaletteSwatch({ palette, reversed }: { palette: ColorPalette; reversed: boolean }) {
+    const colors = quantize(paletteInterpolator(palette, reversed), 16)
+    return (
+        <span
+            className={css.paletteSwatch}
+            style={{ backgroundImage: `linear-gradient(to right, ${colors.join(', ')})` }}
+        />
+    )
+}
+
+function InvertNormalizedCheckbox({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    const [updateMap] = useUpdateMapVisualizationMutation()
+
+    return (
+        <FormControlLabel
+            control={
+                <Checkbox
+                    checked={mapVisualization.invert_normalized}
+                    onChange={(_, invertNormalized) =>
+                        updateMap({ ...mapVisualization, invert_normalized: invertNormalized })
+                    }
+                />
+            }
+            label="Lower values mean higher risk"
+        />
+    )
+}
 
 function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const { data: colorPalettes } = useGetColorPalettesQuery(undefined)
@@ -48,6 +103,30 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     <FormControlLabel value={MapType.Bubble} control={<Radio />} label="Bubble" />
                 </RadioGroup>
             </FormControl>
+            {mapVisualization.map_type === MapType.Bubble && (
+                <TextField
+                    select
+                    sx={INPUT_MARGIN}
+                    label="Bubble Color"
+                    value={mapVisualization.bubble_color}
+                    onChange={(e) =>
+                        updateMap({ ...mapVisualization, bubble_color: e.target.value })
+                    }
+                >
+                    {BUBBLE_COLORS.some((c) => c.value === mapVisualization.bubble_color) || (
+                        <MenuItem value={mapVisualization.bubble_color}>
+                            <ColorSwatch color={mapVisualization.bubble_color} />
+                            {mapVisualization.bubble_color}
+                        </MenuItem>
+                    )}
+                    {BUBBLE_COLORS.map(({ name, value }) => (
+                        <MenuItem key={value} value={value}>
+                            <ColorSwatch color={value} />
+                            {name}
+                        </MenuItem>
+                    ))}
+                </TextField>
+            )}
             {mapVisualization.map_type === MapType.Choropleth && (
                 <>
                     <FormControl component="fieldset">
@@ -79,8 +158,30 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                                 getOptionLabel={(option) => option.name}
                                 isOptionEqualToValue={(option, value) => option.id === value.id}
                                 sx={INPUT_MARGIN}
+                                renderOption={(props, option) => (
+                                    // eslint-disable-next-line react/jsx-props-no-spreading
+                                    <li {...props}>
+                                        <PaletteSwatch
+                                            palette={option}
+                                            reversed={mapVisualization.reverse_scale}
+                                        />
+                                        {option.name}
+                                    </li>
+                                )}
                                 renderInput={(params) => (
-                                    <TextField {...params} label="Color Palette" />
+                                    <TextField
+                                        {...params}
+                                        label="Color Palette"
+                                        InputProps={{
+                                            ...params.InputProps,
+                                            startAdornment: (
+                                                <PaletteSwatch
+                                                    palette={mapVisualization.color_palette}
+                                                    reversed={mapVisualization.reverse_scale}
+                                                />
+                                            ),
+                                        }}
+                                    />
                                 )}
                             />
                         )}
@@ -115,7 +216,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                                     }
                                 />
                             }
-                            label="Invert"
+                            label="Reverse colors"
                         />
                     </FormControl>
 
@@ -132,6 +233,8 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     />
                 </>
             )}
+
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
 
             <FormControl component="fieldset">
                 <FormLabel component="legend">Formatter</FormLabel>
@@ -308,6 +411,14 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                     </RadioGroup>
                 )}
             </FormControl>
+        </form>
+    )
+}
+
+export function NormalizedMapOptions({ mapVisualization }: { mapVisualization: MapVisualization }) {
+    return (
+        <form id={css.mapOptions}>
+            <InvertNormalizedCheckbox mapVisualization={mapVisualization} />
         </form>
     )
 }
