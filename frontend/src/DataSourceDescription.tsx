@@ -10,6 +10,7 @@ function DataSourceDescription({ dataSource }: { dataSource: DataSource }) {
             <Accordion
                 sx={{
                     width: 'fit-content',
+                    maxWidth: '100%',
                 }}
             >
                 <AccordionSummary

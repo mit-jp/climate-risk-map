@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/dist/query'
-import { useMemo, useRef } from 'react'
+import { Fragment, useMemo, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import Color from './Color'
 import DataDescription from './DataDescription'
@@ -56,6 +56,7 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -150,8 +151,6 @@ function MapWrapper({
               })
             : undefined
     }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
-    const dataSource =
-        maps[0] && selections[0] ? maps[0].sources[selections[0].dataSource] : undefined
     const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
 
@@ -279,13 +278,26 @@ function MapWrapper({
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}
                 <div className={css.dataDescriptions} id="data-desc">
-                    {maps[0] && (
-                        <DataDescription
-                            name={maps[0].displayName}
-                            description={maps[0].description}
-                        />
-                    )}
-                    {dataSource && <DataSourceDescription dataSource={dataSource} />}
+                    {maps.map((map) => {
+                        const selection = selections.find(
+                            (selection) => selection.mapVisualization === map.id
+                        )
+                        const dataSource = selection && map.sources[selection.dataSource]
+                        return (
+                            <Fragment key={map.id}>
+                                <DataDescription
+                                    name={map.displayName}
+                                    description={map.description}
+                                />
+                                {/* an empty cell keeps the next map's dropdowns in their grid columns */}
+                                {dataSource ? (
+                                    <DataSourceDescription dataSource={dataSource} />
+                                ) : (
+                                    <div />
+                                )}
+                            </Fragment>
+                        )
+                    })}
                 </div>
             </div>
             <MapTooltip
