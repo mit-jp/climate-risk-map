@@ -2,26 +2,28 @@ use crate::model::{
     data,
     data_source::DataSource,
     dataset::{self, Dataset},
-    geo_id::GeoId,
+    geo_id::{CountyVintageRange, GeoId},
     upload_metadata::{Source, UploadMetadata},
 };
 
 use super::AppState;
+use crate::date;
+use actix_multipart::form::{tempfile::TempFile, text::Text, MultipartForm, MultipartFormConfig};
 use actix_web::{
     http::{StatusCode, Uri},
-    post, web, HttpResponse,
+    post, web, HttpResponse, ResponseError,
 };
-use chrono::{Months, NaiveDate};
 use derive_more::Display;
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
 };
+use time::Date;
 
 #[derive(Debug, Display, Serialize)]
 #[serde(tag = "name", content = "info")]
-enum Error {
+pub enum Error {
     InvalidCsv(String),
     #[display(fmt = "Missing column {column} in row {row} with data {record:#?}")]
     MissingColumn {
@@ -44,12 +46,26 @@ enum Error {
     },
     #[display(fmt = "End date {end_date} is before start date {start_date} in row {row}")]
     EndBeforeStart {
-        start_date: NaiveDate,
-        end_date: NaiveDate,
+        start_date: Date,
+        end_date: Date,
         row: usize,
     },
     #[display(fmt = "Invalid geo ids: {_0:#?}")]
     InvalidGeoIds(Vec<GeoId>),
+    #[display(
+        fmt = "Counties change over time, and column {dataset} has both an old county, {} ({}), and a newer one, {} ({}), for {start_date} to {end_date}.",
+        "earlier.name",
+        "earlier.id",
+        "later.name",
+        "later.id"
+    )]
+    MixedCountyVintages {
+        dataset: String,
+        start_date: Date,
+        end_date: Date,
+        earlier: CountyVintageRange,
+        later: CountyVintageRange,
+    },
     #[display(fmt = "Duplicate data in csv row {}", row)]
     DuplicateDataInCsv {
         row: usize,
@@ -65,6 +81,7 @@ enum Error {
     MissingMetadata,
     InvalidMetadata(String),
     MissingFile,
+    FileTooLarge,
     Internal(String),
 }
 
@@ -102,6 +119,15 @@ impl actix_web::error::ResponseError for Error {
 }
 
 pub fn init_editor(cfg: &mut web::ServiceConfig) {
+    // Uploads over the default limit of 50 MiB are rejected. Report that the
+    // way this controller reports its other errors, so the uploader can show it.
+    cfg.app_data(MultipartFormConfig::default().error_handler(|error, _| {
+        if error.status_code() == StatusCode::PAYLOAD_TOO_LARGE {
+            Error::FileTooLarge.into()
+        } else {
+            error.into()
+        }
+    }));
     cfg.service(upload);
 }
 
@@ -119,25 +145,31 @@ fn all_digits(s: &str, len: usize) -> bool {
 /// year or month means its first day as a start date and its last day as an
 /// end date. Timestamps are rejected: the data table stores dates, so we'd
 /// silently lose time resolution when saving a timestamp to the database.
-fn parse_date(value: &str, bound: Bound) -> Option<NaiveDate> {
-    let value = value.trim();
-    if all_digits(value, 4) {
-        let year = value.parse().ok()?;
-        return match bound {
-            Bound::Start => NaiveDate::from_ymd_opt(year, 1, 1),
-            Bound::End => NaiveDate::from_ymd_opt(year, 12, 31),
-        };
-    }
-    if let Some((year, month)) = value.split_once('-') {
-        if all_digits(year, 4) && all_digits(month, 2) {
-            let first_day = NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)?;
-            return match bound {
-                Bound::Start => Some(first_day),
-                Bound::End => first_day.checked_add_months(Months::new(1))?.pred_opt(),
-            };
+fn parse_date(value: &str, bound: Bound) -> Option<Date> {
+    let parts: Vec<&str> = value.trim().split('-').collect();
+    let year = parts
+        .first()
+        .filter(|year| all_digits(year, 4))?
+        .parse()
+        .ok()?;
+    match parts[1..] {
+        [] => match bound {
+            Bound::Start => date::from_ymd(year, 1, 1),
+            Bound::End => date::from_ymd(year, 12, 31),
+        },
+        [month] if all_digits(month, 2) => match bound {
+            Bound::Start => date::from_ymd(year, month.parse().ok()?, 1),
+            Bound::End => date::last_of_month(year, month.parse().ok()?),
+        },
+        [month, day]
+            if [month, day]
+                .iter()
+                .all(|s| all_digits(s, 1) || all_digits(s, 2)) =>
+        {
+            date::from_ymd(year, month.parse().ok()?, day.parse().ok()?)
         }
+        _ => None,
     }
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
 }
 
 fn parse_date_column(
@@ -145,7 +177,7 @@ fn parse_date_column(
     column: &str,
     bound: Bound,
     row: usize,
-) -> Result<NaiveDate, Error> {
+) -> Result<Date, Error> {
     let value = record.get(column).ok_or_else(|| Error::MissingColumn {
         record: record.clone(),
         column: column.to_string(),
@@ -242,26 +274,108 @@ fn parse_csv(file: &File, metadata: &UploadMetadata) -> Result<HashSet<data::Par
     Ok(new_data)
 }
 
+/// Both fields are optional so a request without one gets this controller's
+/// own error, not the extractor's.
+#[derive(MultipartForm)]
+struct UploadForm {
+    metadata: Option<Text<String>>,
+    file: Option<TempFile>,
+}
+
+/// Check that no dataset has, for one date, counties with contradictory vintages.
+///
+/// Counties change from one Census vintage to the next, so the data of one dataset and date
+/// can't have two counties with contradictory vintages, like one of Connecticut's counties
+/// (until 2021) and one of its planning regions (since 2022). A file may have both for
+/// different dates.
+///
+/// # Examples
+///
+/// ```
+/// # use climate_risk_map::controller::uploader_controller::check_county_vintages;
+/// # use climate_risk_map::{date::from_ymd, model::{data::Parsed, geo_id::CountyVintageRange}};
+/// # use std::collections::HashSet;
+/// # let county = |id, name: &str, since, until| CountyVintageRange { id, name: name.to_string(), since, until };
+/// # let row = |id, year| Parsed {
+/// #     dataset: "value".to_string(),
+/// #     start_date: from_ymd(year, 1, 1).unwrap(),
+/// #     end_date: from_ymd(year, 12, 31).unwrap(),
+/// #     id,
+/// #     value: 1.0,
+/// # };
+/// let vintages = [
+///     county(9001, "Fairfield", None, Some(2021)), // a Connecticut county until 2021
+///     county(9110, "Capitol", Some(2022), None),   // a Connecticut planning region since 2022
+///     county(2063, "Chugach", Some(2019), None),   // an Alaska county since 2019
+/// ];
+///
+/// // rejected: no vintage has both Fairfield and Capitol
+/// let data = HashSet::from([row(9001, 2022), row(9110, 2022)]);
+/// assert!(check_county_vintages(&data, &vintages).is_err());
+///
+/// // accepted: each date has the counties of one vintage
+/// let data = HashSet::from([row(9001, 2021), row(9110, 2022)]);
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
+///
+/// // accepted: the 2019 to 2021 vintages have both Fairfield and Chugach
+/// let data = HashSet::from([row(9001, 2020), row(2063, 2020)]);
+/// assert!(check_county_vintages(&data, &vintages).is_ok());
+/// ```
+pub fn check_county_vintages(
+    data: &HashSet<data::Parsed>,
+    vintages: &[CountyVintageRange],
+) -> Result<(), Error> {
+    let vintages: HashMap<i64, &CountyVintageRange> = vintages.iter().map(|v| (v.id, v)).collect();
+
+    let mut counties_by_dataset_and_date: BTreeMap<(&str, Date, Date), Vec<&CountyVintageRange>> =
+        BTreeMap::new();
+    for row in data {
+        if let Some(&county) = vintages.get(&row.id) {
+            counties_by_dataset_and_date
+                .entry((&row.dataset, row.start_date, row.end_date))
+                .or_default()
+                .push(county);
+        }
+    }
+
+    // The vintages of a dataset and date contradict if one of its counties ended before
+    // another began
+    for ((dataset, start_date, end_date), counties) in counties_by_dataset_and_date {
+        let ended_first = counties
+            .iter()
+            .filter(|county| county.until.is_some())
+            .min_by_key(|county| (county.until, county.id));
+        let began_last = counties
+            .iter()
+            .filter(|county| county.since.is_some())
+            .max_by_key(|county| (county.since, county.id));
+        if let (Some(&earlier), Some(&later)) = (ended_first, began_last) {
+            if earlier.until < later.since {
+                return Err(Error::MixedCountyVintages {
+                    dataset: dataset.to_string(),
+                    start_date,
+                    end_date,
+                    earlier: earlier.clone(),
+                    later: later.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 #[post("/upload")]
 async fn upload(
-    mut parts: awmp::Parts,
+    MultipartForm(form): MultipartForm<UploadForm>,
     app_state: web::Data<AppState<'_>>,
 ) -> Result<String, Error> {
-    let metadata: UploadMetadata = parts
-        .texts
-        .as_hash_map()
-        .get("metadata")
+    let metadata: UploadMetadata = form
+        .metadata
         .ok_or(Error::MissingMetadata)
-        .map(|s| serde_json::from_str(s))?
+        .map(|text| serde_json::from_str(&text))?
         .map_err(|e| Error::InvalidMetadata(e.to_string()))?;
 
-    let file = parts
-        .files
-        .take("file")
-        .pop()
-        .ok_or(Error::MissingFile)?
-        .into_inner()
-        .reopen()?;
+    let file = form.file.ok_or(Error::MissingFile)?.file.reopen()?;
 
     let data = parse_csv(&file, &metadata)?;
     let datasets: Vec<dataset::Creator> = metadata
@@ -280,7 +394,7 @@ async fn upload(
         return Err(Error::DuplicateDatasets(duplicate_datasets));
     }
 
-    let geo_ids = data
+    let geo_ids: HashSet<GeoId> = data
         .iter()
         .map(|row| GeoId {
             id: row.id,
@@ -293,6 +407,14 @@ async fn upload(
     if !invalid_ids.is_empty() {
         return Err(Error::InvalidGeoIds(invalid_ids));
     }
+
+    let ids: Vec<i64> = geo_ids.iter().map(|geo_id| geo_id.id).collect();
+    let vintages = app_state
+        .database
+        .geo_id
+        .counties_with_vintages(metadata.geography_type, &ids)
+        .await?;
+    check_county_vintages(&data, &vintages)?;
 
     let source_id = match metadata.source {
         Source::ExistingId(id) => id,
@@ -442,8 +564,50 @@ mod tests {
         assert_matches!(result, Err(Error::InvalidCsv(_)));
     }
 
-    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    fn county(id: i64, since: Option<i16>, until: Option<i16>) -> CountyVintageRange {
+        CountyVintageRange {
+            id,
+            name: format!("county {id}"),
+            since,
+            until,
+        }
+    }
+
+    fn row(id: i64, year: i32) -> data::Parsed {
+        data::Parsed {
+            dataset: "value1".to_string(),
+            start_date: date(year, 1, 1),
+            end_date: date(year, 12, 31),
+            id,
+            value: 1.0,
+        }
+    }
+
+    /// Connecticut's counties (through 2021) and planning regions (from 2022), and Alaska's
+    /// Chugach (from 2019)
+    fn changed_counties() -> Vec<CountyVintageRange> {
+        vec![
+            county(9001, None, Some(2021)),
+            county(9110, Some(2022), None),
+            county(2063, Some(2019), None),
+        ]
+    }
+
+    #[test]
+    fn it_rejects_counties_of_different_vintages_for_the_same_date() {
+        let data = HashSet::from([row(9001, 2022), row(9110, 2022), row(25009, 2022)]);
+        assert_matches!(
+            check_county_vintages(&data, &changed_counties()),
+            Err(Error::MixedCountyVintages { dataset, start_date, earlier, later, .. })
+            if dataset == "value1"
+            && start_date == date(2022, 1, 1)
+            && earlier.id == 9001
+            && later.id == 9110
+        );
+    }
+
+    fn date(year: i32, month: u8, day: u8) -> Date {
+        date::from_ymd(year, month, day).unwrap()
     }
 
     #[test]
@@ -564,43 +728,43 @@ mod tests {
         let expected = HashSet::from([
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 1,
                 value: 11.0,
             },
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 3,
                 value: 13.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 1,
                 value: 21.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2020, 12, 31).unwrap(),
+                start_date: date::from_ymd(2020, 1, 1).unwrap(),
+                end_date: date::from_ymd(2020, 12, 31).unwrap(),
                 id: 3,
                 value: 23.0,
             },
             data::Parsed {
                 dataset: "value2".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2022, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2022, 12, 31).unwrap(),
+                start_date: date::from_ymd(2022, 1, 1).unwrap(),
+                end_date: date::from_ymd(2022, 12, 31).unwrap(),
                 id: 5,
                 value: 25.0,
             },
             data::Parsed {
                 dataset: "value1".to_string(),
-                start_date: NaiveDate::from_ymd_opt(2022, 1, 1).unwrap(),
-                end_date: NaiveDate::from_ymd_opt(2022, 12, 31).unwrap(),
+                start_date: date::from_ymd(2022, 1, 1).unwrap(),
+                end_date: date::from_ymd(2022, 12, 31).unwrap(),
                 id: 7,
                 value: 17.7,
             },

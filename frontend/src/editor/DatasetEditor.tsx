@@ -14,6 +14,7 @@ import {
 import { MapVisualization } from '../MapVisualization'
 import SelectorList, { EmptySelectorList } from '../SelectorList'
 import css from './DatasetEditor.module.css'
+import { LINK_HINT } from '../DescriptionText'
 
 function MapVisualizations({
     mapVisualizations,
@@ -110,6 +111,7 @@ function DatasetOptions({ dataset }: { dataset: Dataset }) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 label="description"
+                helperText={LINK_HINT}
                 multiline
             />
             <TextField value={units} onChange={(e) => setUnits(e.target.value)} label="units" />

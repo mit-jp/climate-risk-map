@@ -3,6 +3,7 @@ import { TextField } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { useUpdateDatasetMutation } from '../MapApi'
 import { MapVisualization } from '../MapVisualization'
+import { LINK_HINT } from '../DescriptionText'
 
 function EditorMapDescription({ selectedMap }: { selectedMap: MapVisualization }) {
     const [updateDataset, { isLoading }] = useUpdateDatasetMutation()
@@ -23,6 +24,7 @@ function EditorMapDescription({ selectedMap }: { selectedMap: MapVisualization }
         >
             <TextField
                 label="Description"
+                helperText={LINK_HINT}
                 value={description}
                 multiline
                 fullWidth

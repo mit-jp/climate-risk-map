@@ -1,6 +1,7 @@
 import { Accordion, AccordionSummary, AccordionDetails } from '@mui/material'
 import { ExpandMore } from '@mui/icons-material'
 import css from './DataDescription.module.css'
+import DescriptionText from './DescriptionText'
 
 function DataDescription({ name, description }: { name: string; description: string }) {
     return (
@@ -21,7 +22,7 @@ function DataDescription({ name, description }: { name: string; description: str
                     About the {name} data
                 </AccordionSummary>
                 <AccordionDetails>
-                    <p>{description}</p>
+                    <DescriptionText text={description} />
                 </AccordionDetails>
             </Accordion>
         </div>

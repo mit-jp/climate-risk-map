@@ -270,54 +270,39 @@ test('it ranks zero between negative and positive values', () => {
     )
 })
 
-test('it counts all zeros as a single value', () => {
-    expect(
-        DataProcessor({
-            data: Map<number, Data2>([
-                [
-                    6,
+test.each([
+    { invertNormalized: false, expected: [0, 0, 0, 0.75, 1] },
+    { invertNormalized: true, expected: [1, 1, 1, 0.25, 0] },
+])(
+    'it counts every tied value when inverted is $invertNormalized',
+    ({ invertNormalized, expected }) => {
+        expect(
+            DataProcessor({
+                data: Map<number, Data2>([
                     [
-                        [0, 0],
-                        [1, 0],
-                        [2, 0],
-                        [3, 5],
-                        [4, 10],
+                        6,
+                        [
+                            [0, 0],
+                            [1, 0],
+                            [2, 0],
+                            [3, 5],
+                            [4, 10],
+                        ],
                     ],
-                ],
-            ]),
-            params: [{ mapId: 6, weight: 1, invertNormalized: false }],
-            normalize: true,
-        })
-    ).toEqual(
-        Map([
-            [0, 0],
-            [1, 0],
-            [2, 0],
-            [3, 0.5],
-            [4, 1],
-        ])
-    )
-})
+                ]),
+                params: [{ mapId: 6, weight: 1, invertNormalized }],
+                normalize: true,
+            })
+        ).toEqual(Map(expected.map((value, geoId) => [geoId, value])))
+    }
+)
 
-test('it scores data that is all zeros as 0', () => {
+test('it gives a lone county a percentile of 0', () => {
     expect(
         DataProcessor({
-            data: Map<number, Data2>([
-                [
-                    7,
-                    [
-                        [0, 0],
-                        [1, 0],
-                    ],
-                ],
-            ]),
+            data: Map<number, Data2>([[7, [[11001, 5]]]]),
             params: [{ mapId: 7, weight: 1, invertNormalized: false }],
             normalize: true,
         })
-    ).toEqual(
-        Map([
-            [0, 0],
-            [1, 0],
-        ])
-    )
+    ).toEqual(Map([[11001, 0]]))
 })
