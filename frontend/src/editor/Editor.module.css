@@ -16,10 +16,19 @@
     gap: var(--size-4xs);
 }
 
-.bubble-color {
+.with-swatch {
+    --field-height: max(
+        var(--target-min),
+        1.25 * var(--size-s) + 2 * var(--control-pad-block) + 2px
+    );
     display: flex;
     align-items: flex-end;
     gap: var(--size-4xs);
+}
+
+.with-swatch > :first-child {
+    flex: 1;
+    min-width: 0;
 }
 
 .swatch {
@@ -27,7 +36,7 @@
     width: 1em;
     height: 1em;
     border-radius: 50%;
-    margin-block-end: calc((var(--target-min) - 1em) / 2);
+    margin-block-end: calc((var(--field-height) - 1em) / 2);
 }
 
 #map-options {
@@ -59,4 +68,17 @@
     align-items: center;
     gap: var(--size-4xs);
     margin: var(--size-m) 0;
+}
+
+.palette-swatch {
+    flex: none;
+    width: 5em;
+    height: 1.25em;
+    margin-right: 0.75em;
+    border-radius: var(--radius);
+}
+
+.with-swatch > .palette-swatch {
+    margin-right: 0;
+    margin-block-end: calc((var(--field-height) - 1.25em) / 2);
 }

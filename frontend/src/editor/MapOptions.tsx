@@ -1,12 +1,13 @@
-import { ascending } from 'd3'
+import { ascending, quantize } from 'd3'
 import { useEffect, useState } from 'react'
+import { paletteInterpolator } from '../Color'
 import {
     useGetColorPalettesQuery,
     useGetScaleTypesQuery,
     useUpdateMapVisualizationMutation,
     useGetSubcategoriesQuery,
 } from '../MapApi'
-import { FormatterType, MapType, MapVisualization } from '../MapVisualization'
+import { ColorPalette, FormatterType, MapType, MapVisualization } from '../MapVisualization'
 import { Combobox, Select, TextField } from '../ui'
 import css from './Editor.module.css'
 
@@ -86,6 +87,16 @@ function ColorSwatch({ color }: { color: string }) {
     return <span className={css.swatch} style={{ backgroundColor: color }} />
 }
 
+function PaletteSwatch({ palette, reversed }: { palette: ColorPalette; reversed: boolean }) {
+    const colors = quantize(paletteInterpolator(palette, reversed), 16)
+    return (
+        <span
+            className={css.paletteSwatch}
+            style={{ backgroundImage: `linear-gradient(to right, ${colors.join(', ')})` }}
+        />
+    )
+}
+
 function InvertNormalizedCheckbox({ mapVisualization }: { mapVisualization: MapVisualization }) {
     const [updateMap] = useUpdateMapVisualizationMutation()
 
@@ -135,7 +146,7 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                 />
             </fieldset>
             {mapVisualization.map_type === MapType.Bubble && (
-                <div className={css.bubbleColor}>
+                <div className={css.withSwatch}>
                     <Select
                         label="Bubble Color"
                         value={mapVisualization.bubble_color}
@@ -173,15 +184,30 @@ function MapOptions({ mapVisualization }: { mapVisualization: MapVisualization }
                             />
                         )}
                         {colorPalettes && (
-                            <Combobox
-                                label="Color Palette"
-                                value={mapVisualization.color_palette}
-                                options={colorPalettes}
-                                getLabel={(option) => option.name}
-                                onChange={(colorPalette) =>
-                                    updateMap({ ...mapVisualization, color_palette: colorPalette })
-                                }
-                            />
+                            <div className={css.withSwatch}>
+                                <Combobox
+                                    label="Color Palette"
+                                    value={mapVisualization.color_palette}
+                                    options={colorPalettes}
+                                    getLabel={(option) => option.name}
+                                    renderIcon={(option) => (
+                                        <PaletteSwatch
+                                            palette={option}
+                                            reversed={mapVisualization.reverse_scale}
+                                        />
+                                    )}
+                                    onChange={(colorPalette) =>
+                                        updateMap({
+                                            ...mapVisualization,
+                                            color_palette: colorPalette,
+                                        })
+                                    }
+                                />
+                                <PaletteSwatch
+                                    palette={mapVisualization.color_palette}
+                                    reversed={mapVisualization.reverse_scale}
+                                />
+                            </div>
                         )}
 
                         <DomainInput mapVisualization={mapVisualization} updateMap={updateMap} />

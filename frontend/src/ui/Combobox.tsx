@@ -1,4 +1,4 @@
-import { CSSProperties, KeyboardEvent, useState } from 'react'
+import { CSSProperties, KeyboardEvent, ReactNode, useState } from 'react'
 
 const MAX_VISIBLE_OPTIONS = 50
 
@@ -8,6 +8,8 @@ type Props<T> = {
     value: T | null
     onChange: (value: T) => void
     getLabel: (option: T) => string
+    /** Shown before each option's label in the dropdown */
+    renderIcon?: (option: T) => ReactNode
     disabled?: boolean
     id?: string
     style?: CSSProperties
@@ -23,6 +25,7 @@ export default function Combobox<T>({
     value,
     onChange,
     getLabel,
+    renderIcon,
     disabled,
     id,
     style,
@@ -95,6 +98,7 @@ export default function Combobox<T>({
                             // mousedown fires before the input's blur
                             onMouseDown={() => select(option)}
                         >
+                            {renderIcon?.(option)}
                             {getLabel(option)}
                         </li>
                     ))}
