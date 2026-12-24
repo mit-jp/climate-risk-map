@@ -176,7 +176,7 @@ mod tests {
         (row.default_source, row.default_start_date)
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn delete_clears_defaults_and_cascades(pool: PgPool) {
         let seed = seed(&pool).await;
 
@@ -200,7 +200,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn delete_rolls_back_when_source_is_still_referenced(pool: PgPool) {
         let seed = seed(&pool).await;
         // A table the cascade doesn't know about, referencing data_source: the

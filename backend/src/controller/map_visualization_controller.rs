@@ -370,7 +370,7 @@ mod tests {
         .await
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn patch_keeps_the_defaults(pool: PgPool) {
         let fixture = insert_draft(&pool).await;
         let dataset = set_defaults(&pool, fixture.map_id).await;
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(default_count(&pool, fixture.map_id).await, 1);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn patch_clears_the_defaults_when_the_dataset_changes(pool: PgPool) {
         let fixture = insert_draft(&pool).await;
         set_defaults(&pool, fixture.map_id).await;
@@ -410,7 +410,7 @@ mod tests {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn delete_draft_map_succeeds(pool: PgPool) {
         let fixture = insert_draft(&pool).await;
 
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(map_count(&pool, fixture.map_id).await, 0);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn delete_published_map_is_rejected_with_conflict(pool: PgPool) {
         let fixture = insert_draft(&pool).await;
         publish(&pool, &fixture).await;
@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(collection_count(&pool, fixture.map_id).await, 1);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn serves_map_visualization_whose_only_source_was_deleted(pool: PgPool) {
         let source_id = sqlx::query!(
             "INSERT INTO data_source (name, description, link)

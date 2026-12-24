@@ -264,32 +264,32 @@ mod tests {
         )
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn percentiles_default_to_the_first_source_and_its_latest_date(pool: PgPool) {
         let resolved = resolve_default(&pool, &[(0, 2020), (1, 2010)], None).await;
         assert_eq!(resolved, (0, 2020));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn percentiles_use_the_configured_default(pool: PgPool) {
         let resolved =
             resolve_default(&pool, &[(0, 2020), (1, 2010), (1, 2015)], Some((1, 2010))).await;
         assert_eq!(resolved, (1, 2010));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn percentiles_ignore_a_default_date_the_default_source_lacks(pool: PgPool) {
         let resolved = resolve_default(&pool, &[(0, 2020), (1, 2010)], Some((1, 2020))).await;
         assert_eq!(resolved, (1, 2010));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn percentiles_ignore_a_default_source_without_data(pool: PgPool) {
         let resolved = resolve_default(&pool, &[(0, 2020), (1, 2010)], Some((2, 2010))).await;
         assert_eq!(resolved, (0, 2020));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn delete_clears_the_defaults_that_refer_to_the_data(pool: PgPool) {
         let source_id: i32 = sqlx::query(
             "INSERT INTO data_source (name, description, link)

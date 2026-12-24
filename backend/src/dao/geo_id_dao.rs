@@ -102,7 +102,7 @@ mod tests {
 
     const USA_MAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../frontend/public/usa.json");
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn it_finds_the_vintages_of_the_counties_that_changed(pool: PgPool) {
         let geo_ids = Database::from_pool(pool).geo_id;
         // Fairfield (Connecticut's counties ended in 2021), Capitol (its planning regions began
@@ -123,7 +123,7 @@ mod tests {
 
     /// The map says which vintages have each county too, so that it can draw without asking
     /// the server. This keeps the two from disagreeing.
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn the_usa_map_and_the_database_agree_on_county_vintages(pool: PgPool) {
         type Vintages = BTreeMap<i64, (Option<i64>, Option<i64>)>;
 
