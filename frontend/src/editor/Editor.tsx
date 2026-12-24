@@ -15,7 +15,7 @@ import {
     useGetMapVisualizationsQuery,
     useGetTabsQuery,
 } from '../MapApi'
-import { MapVisualization, getDefaultDateRange, getDefaultSource } from '../MapVisualization'
+import { MapVisualization, selectDateRange } from '../MapVisualization'
 import SelectorList, { EmptySelectorList } from '../SelectorList'
 import { TopoJson } from '../TopoJson'
 import YearSelector, { readable } from '../YearSelector'
@@ -57,14 +57,10 @@ function Editor() {
     const selection = isUninitialized ? undefined : selectedMapVisualization
 
     const [chosenYear, setChosenYear] = useState<{ mapId: number; year: Interval }>()
-    const years = selection
-        ? selection.date_ranges_by_source[getDefaultSource(selection)] ?? []
-        : []
+    const source = selection?.data?.defaultSource
+    const years = source?.dateRanges ?? []
     const chosen = chosenYear?.mapId === selection?.id ? chosenYear?.year : undefined
-    const year =
-        chosen && years.some((y) => y.equals(chosen))
-            ? chosen
-            : selection && getDefaultDateRange(selection)
+    const year = source && selectDateRange(source, chosen?.toISODate()).dateRange
 
     const label = (item: MapVisualization) =>
         item.id === selection?.id && year && years.length === 1 ? (

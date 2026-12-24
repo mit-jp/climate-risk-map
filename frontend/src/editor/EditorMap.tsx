@@ -15,7 +15,7 @@ import {
 } from '../MapApi'
 import { EmptyMapTitle } from '../MapTitle'
 import MapTooltip from '../MapTooltip'
-import { MapVisualization, getDataQueryParams } from '../MapVisualization'
+import { MapVisualization, getDataQueryParams, resolveSelection } from '../MapVisualization'
 import { GeoMap } from '../appSlice'
 import DatasetSelector from './DatasetSelector'
 import { isDrafts } from './Editor'
@@ -36,7 +36,14 @@ type Props = {
 
 function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs }: Props) {
     const queryParams = useMemo(
-        () => (selection && year ? getDataQueryParams(selection, year) : undefined),
+        () =>
+            selection &&
+            getDataQueryParams([
+                resolveSelection(selection, {
+                    mapVisualization: selection.id,
+                    dateRange: year?.toISODate(),
+                }),
+            ]),
         [selection, year]
     )
     const [deleteMap] = useDeleteMapVisualizationMutation()
@@ -44,7 +51,7 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
     const [unpublish] = useUnpublishMapVisualizationMutation()
     const { data: datasets } = useGetDatasetsQuery(undefined)
     const { data } = useGetDataQuery(queryParams ?? skipToken)
-    const [publishTo, setPublishTo] = useState(tabs[0].id)
+    const [publishTo, setPublishTo] = useState(tabs[0]?.id)
     const processedData = useMemo(
         () =>
             data && selection
@@ -76,6 +83,9 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
             ) : (
                 <EmptyMapTitle />
             )}
+            {selection && selection.data === undefined && (
+                <p className={css.noData}>No data available for this map yet.</p>
+            )}
             <svg viewBox="0, 0, 1175, 610">
                 {processedData && selection ? (
                     <FullMap
@@ -102,7 +112,7 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
                     <div className={css.publishArea}>
                         {isDraft && (
                             <Select
-                                value={publishTo}
+                                value={publishTo ?? ''}
                                 onChange={(event) => setPublishTo(event.target.value as number)}
                             >
                                 {tabs.map(({ id, name }) => (
@@ -114,11 +124,13 @@ function EditorMap({ map, selection, year, detailedView, isNormalized, tab, tabs
                         )}
                         <Button
                             className={css.publishButton}
+                            disabled={isDraft && publishTo === undefined}
                             onClick={() => {
-                                const id = {
-                                    map_visualization: selection.id,
-                                    category: isDraft ? publishTo : tab.id,
+                                const category = isDraft ? publishTo : tab.id
+                                if (category === undefined) {
+                                    return
                                 }
+                                const id = { map_visualization: selection.id, category }
                                 isDraft ? publish(id) : unpublish(id)
                             }}
                             variant="contained"

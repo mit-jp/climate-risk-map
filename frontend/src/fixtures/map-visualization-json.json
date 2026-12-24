@@ -1,0 +1,107 @@
+{
+    "with_sources": {
+        "bubble_color": "black",
+        "color_domain": [],
+        "color_palette": {
+            "id": 1,
+            "name": ""
+        },
+        "dataset": 1,
+        "dataset_name": "",
+        "decimals": 1,
+        "description": "",
+        "formatter_type": 1,
+        "geography_type": 1,
+        "id": 1,
+        "invert_normalized": false,
+        "legend_decimals": null,
+        "legend_formatter_type": null,
+        "legend_ticks": null,
+        "map_type": 1,
+        "name": null,
+        "order": 1,
+        "pdf_domain": [],
+        "reverse_scale": false,
+        "scale_type": {
+            "id": 1,
+            "name": ""
+        },
+        "short_name": "",
+        "show_pdf": false,
+        "sources": {
+            "default_source": {
+                "date_ranges": [
+                    {
+                        "end_date": "2020-02-01",
+                        "start_date": "2019-02-01"
+                    },
+                    {
+                        "end_date": "2020-03-01",
+                        "start_date": "2019-03-01"
+                    }
+                ],
+                "default_date_range": {
+                    "end_date": "2020-02-01",
+                    "start_date": "2019-02-01"
+                },
+                "description": "2",
+                "id": 2,
+                "link": "2",
+                "name": "2"
+            },
+            "other_sources": [
+                {
+                    "date_ranges": [
+                        {
+                            "end_date": "2020-01-01",
+                            "start_date": "2019-01-01"
+                        }
+                    ],
+                    "default_date_range": {
+                        "end_date": "2020-01-01",
+                        "start_date": "2019-01-01"
+                    },
+                    "description": "1",
+                    "id": 1,
+                    "link": "1",
+                    "name": "1"
+                }
+            ]
+        },
+        "subcategory": null,
+        "units": ""
+    },
+    "without_sources": {
+        "bubble_color": "black",
+        "color_domain": [],
+        "color_palette": {
+            "id": 1,
+            "name": ""
+        },
+        "dataset": 1,
+        "dataset_name": "",
+        "decimals": 1,
+        "description": "",
+        "formatter_type": 1,
+        "geography_type": 1,
+        "id": 2,
+        "invert_normalized": false,
+        "legend_decimals": null,
+        "legend_formatter_type": null,
+        "legend_ticks": null,
+        "map_type": 1,
+        "name": null,
+        "order": 1,
+        "pdf_domain": [],
+        "reverse_scale": false,
+        "scale_type": {
+            "id": 1,
+            "name": ""
+        },
+        "short_name": "",
+        "show_pdf": false,
+        "sources": null,
+        "subcategory": null,
+        "units": ""
+    }
+}

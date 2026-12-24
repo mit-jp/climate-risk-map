@@ -2,8 +2,9 @@ use std::fmt::{Display, Formatter};
 
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use time::Date;
 
-#[derive(FromRow, Deserialize, Serialize, Debug)]
+#[derive(FromRow, Deserialize, Serialize, PartialEq, Debug)]
 pub struct DataSource {
     pub id: i32,
     pub name: String,
@@ -15,6 +16,17 @@ impl Display for DataSource {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.name)
     }
+}
+
+/// A data source together with one date range it has data for in a dataset
+#[derive(FromRow, Debug)]
+pub struct DatedSource {
+    pub id: i32,
+    pub name: String,
+    pub description: String,
+    pub link: String,
+    pub start_date: Date,
+    pub end_date: Date,
 }
 
 #[derive(Deserialize, Serialize)]

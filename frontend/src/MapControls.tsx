@@ -22,7 +22,7 @@ import { useParams } from 'react-router-dom'
 import { getLegendTitle } from './FullMap'
 import { displayName, GeoNames, useGeoNames } from './GeoNames'
 import css from './MapControls.module.css'
-import { GeographyType, MapVisualization } from './MapVisualization'
+import { GeographyType, isNonEmpty, MapVisualization } from './MapVisualization'
 import waterwayTypes, { WaterwayValue } from './WaterwayType'
 import {
     GeoId,
@@ -38,6 +38,9 @@ import {
 import { RootState } from './store'
 
 const getFilename = (selectedMaps: MapVisualization[], isNormalized: boolean) => {
+    if (!isNonEmpty(selectedMaps)) {
+        return 'map'
+    }
     const unitString = getLegendTitle(selectedMaps, isNormalized)
     if (unitString === 'Mean of selected data') {
         return unitString
@@ -196,7 +199,7 @@ function MapControls({ data, isNormalized, maps }: Props) {
 
     const countyId = useSelector((state: RootState) => state.app.county)
     const geographyType = maps[0]?.geography_type
-    const region = REGION_FOR[geographyType]
+    const region = geographyType === undefined ? undefined : REGION_FOR[geographyType]
     const params = useParams()
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
     const { tabId } = params
@@ -205,6 +208,9 @@ function MapControls({ data, isNormalized, maps }: Props) {
     const countyNames = useGeoNames(countyId !== undefined ? GeographyType.USACounty : undefined)
 
     const downloadData = () => {
+        if (geographyType === undefined) {
+            return
+        }
         const csv = data && dataToCsv(geographyType, data, names)
         if (csv) {
             const blob = new Blob([csv], { type: 'text/plain;charset=utf-8' })

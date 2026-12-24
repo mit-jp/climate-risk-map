@@ -4,6 +4,11 @@
     width: 100%;
 }
 
+.no-data {
+    text-align: center;
+    font-style: italic;
+}
+
 .note {
     composes: year from './DataSelector.module.css';
     margin: 0 1em 1em;
