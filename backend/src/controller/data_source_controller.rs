@@ -110,10 +110,14 @@ mod tests {
         .unwrap()
         .id;
 
+        sqlx::query!("INSERT INTO geo_id (geography_type, id, name) VALUES (1, 10001, 'Kent')")
+            .execute(pool)
+            .await
+            .unwrap();
+
         sqlx::query!(
             "INSERT INTO data (dataset, source, start_date, end_date, value, geography_type, id)
-             SELECT $1, $2, '2020-01-01', '2020-12-31', 1.0, geography_type, id
-             FROM geo_id LIMIT 1",
+             VALUES ($1, $2, '2020-01-01', '2020-12-31', 1.0, 1, 10001)",
             dataset_id,
             source_id
         )

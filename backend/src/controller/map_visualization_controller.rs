@@ -253,11 +253,13 @@ mod tests {
         .await
         .unwrap()
         .get(0);
-        let category_id: i32 = sqlx::query("SELECT id FROM data_category LIMIT 1")
-            .fetch_one(pool)
-            .await
-            .unwrap()
-            .get(0);
+        let category_id: i32 = sqlx::query(
+            "INSERT INTO data_category (name, \"order\") VALUES ('delete test', 1) RETURNING id",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        .get(0);
         Fixture {
             map_id,
             category_id,
@@ -364,10 +366,14 @@ mod tests {
         .unwrap()
         .id;
 
+        sqlx::query!("INSERT INTO geo_id (geography_type, id, name) VALUES (1, 10001, 'Kent')")
+            .execute(&pool)
+            .await
+            .unwrap();
+
         sqlx::query!(
             "INSERT INTO data (dataset, source, start_date, end_date, value, geography_type, id)
-             SELECT $1, $2, '2020-01-01', '2020-12-31', 1.0, geography_type, id
-             FROM geo_id LIMIT 1",
+             VALUES ($1, $2, '2020-01-01', '2020-12-31', 1.0, 1, 10001)",
             dataset_id,
             source_id
         )
@@ -375,10 +381,19 @@ mod tests {
         .await
         .unwrap();
 
+        let category_id = sqlx::query!(
+            r#"INSERT INTO data_category (name, "order") VALUES ('zombie test', 1) RETURNING id"#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .id;
+
         sqlx::query!(
             r#"INSERT INTO map_visualization_collection (map_visualization, category, "order")
-             SELECT $1, MIN(id)::int2, int2(32000) FROM data_category"#,
-            map_visualization_id
+             VALUES ($1, $2, 1)"#,
+            map_visualization_id,
+            category_id
         )
         .execute(&pool)
         .await

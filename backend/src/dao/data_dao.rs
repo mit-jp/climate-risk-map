@@ -353,6 +353,18 @@ mod tests {
     /// Publishes a metric with the given value for each county in Delaware, and returns the
     /// tab that it's on
     async fn insert_metric(pool: &PgPool, values: [f64; 3], invert_normalized: bool) -> i32 {
+        sqlx::query(
+            "INSERT INTO geo_id (geography_type, id, name, parent_geography_type, parent_id)
+            VALUES (3, 1, 'Alabama', NULL, NULL),
+                (3, 10, 'Delaware', NULL, NULL),
+                (1, 1001, 'Autauga', 3, 1),
+                (1, 10001, 'Kent', 3, 10),
+                (1, 10003, 'New Castle', 3, 10),
+                (1, 10005, 'Sussex', 3, 10)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
         let source: i32 = sqlx::query_scalar(
             "INSERT INTO data_source (name, description, link)
             VALUES ('percentile test', 't', 't') RETURNING id",

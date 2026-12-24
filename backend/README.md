@@ -24,7 +24,13 @@ Environment variables overwrite anything in the `.env` file. The `.env` file is 
 
 `sqlx migrate run` to run a new migration.
 
+Two baseline migrations hold the schema as of December 2026 and the rows that the code refers to by id, such as the map types. Everything else, from regions to tabs, is in [`seed/`](seed), which only `init_db.sh` and the dev server load. Add datasets and their data through the app, not in a migration.
+
+CI and the database tests don't load the seed, so migrations have to work on empty tables too. For example, a migration that adds counties has to skip those whose state isn't there. Tests insert the regions and content that they need.
+
 The servers don't have sqlx-cli. The migrations are compiled into the backend binary, and each deploy runs `climate_risk_map migrate` (`climate_risk_map dangerously-reset-database` on dev, which drops and rebuilds the database and only works where `ALLOW_DATABASE_RESET=true`, which only dev's `.env` sets).
+
+If your local database is older than the baseline, `sqlx migrate run` fails because the older migrations are gone. Recreate the database with `init_db.sh`.
 
 ## Build and run
 
