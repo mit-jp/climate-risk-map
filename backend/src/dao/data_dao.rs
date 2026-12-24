@@ -88,37 +88,20 @@ impl<'c> Table<'c, Data> {
             ),
             (
                 SELECT
-                    percent_rank
+                    CASE WHEN entry.invert_normalized THEN 1 - percent_rank ELSE percent_rank END AS percent_rank
                 FROM (
                     SELECT
-                        value,
-                        percent_rank() OVER (ORDER BY CASE WHEN entry.invert_normalized THEN -value ELSE value END) AS percent_rank
-                    FROM (
-                        SELECT value
-                        FROM data
-                        WHERE
-                            dataset = entry.dataset
-                            AND source = entry.source
-                            AND start_date = entry.start_date
-                            AND end_date = entry.end_date
-                            AND value != 0
-                        UNION ALL
-                        SELECT 0 AS value
-                    ) AS nonzero_values_and_one_zero
-                ) AS ranks
-                WHERE value = (
-                    SELECT
-                        value
+                        id,
+                        percent_rank() OVER (ORDER BY value) AS percent_rank
                     FROM
                         data
                     WHERE
-                        id = $1
-                        AND dataset = entry.dataset
+                        dataset = entry.dataset
                         AND source = entry.source
                         AND start_date = entry.start_date
                         AND end_date = entry.end_date
-                )
-                LIMIT 1
+                ) AS percentiles
+                WHERE id = $1
             )
         FROM
             data,
@@ -223,40 +206,22 @@ impl<'c> Table<'c, Data> {
             ),
             (
                 SELECT
-                    percent_rank
+                    CASE WHEN entry.invert_normalized THEN 1 - percent_rank ELSE percent_rank END AS percent_rank
                 FROM (
                     SELECT
-                        value,
-                        percent_rank() OVER (ORDER BY CASE WHEN entry.invert_normalized THEN -value ELSE value END) AS percent_rank
-                    FROM (
-                        SELECT value
-                        FROM data
-                        WHERE
-                            geography_type = $3
-                            AND id = ANY(ARRAY(SELECT id FROM siblings))
-                            AND dataset = entry.dataset
-                            AND source = entry.source
-                            AND start_date = entry.start_date
-                            AND end_date = entry.end_date
-                            AND value != 0
-                        UNION ALL
-                        SELECT 0 AS value
-                    ) AS nonzero_values_and_one_zero
-                ) AS ranks
-                WHERE value = (
-                    SELECT
-                        value
+                        id,
+                        percent_rank() OVER (ORDER BY value) AS percent_rank
                     FROM
                         data
                     WHERE
                         geography_type = $3
-                        AND id = $1
+                        AND id = ANY(ARRAY(SELECT id FROM siblings))
                         AND dataset = entry.dataset
                         AND source = entry.source
                         AND start_date = entry.start_date
                         AND end_date = entry.end_date
-                )
-                LIMIT 1
+                ) AS percentiles
+                WHERE id = $1
             )
         FROM
             (SELECT * FROM data
@@ -472,23 +437,18 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn it_ranks_only_the_counties_values(pool: PgPool) {
+        assert_percentiles(pool, [5.0, 10.0, 15.0], false, [0.0, 0.5, 1.0]).await;
+    }
+
+    #[sqlx::test]
     async fn zero_ranks_between_negative_and_positive_values(pool: PgPool) {
         assert_percentiles(pool, [-5.0, 0.0, 5.0], false, [0.0, 0.5, 1.0]).await;
     }
 
     #[sqlx::test]
-    async fn zero_ranks_highest_when_inverted(pool: PgPool) {
-        assert_percentiles(pool, [0.0, 5.0, 10.0], true, [1.0, 0.5, 0.0]).await;
-    }
-
-    #[sqlx::test]
-    async fn zeros_count_as_a_single_value(pool: PgPool) {
-        assert_percentiles(pool, [0.0, 0.0, 5.0], false, [0.0, 0.0, 1.0]).await;
-    }
-
-    #[sqlx::test]
-    async fn data_that_is_all_zeros_ranks_as_zero(pool: PgPool) {
-        assert_percentiles(pool, [0.0, 0.0, 0.0], false, [0.0, 0.0, 0.0]).await;
+    async fn tied_lowest_values_all_rank_highest_when_inverted(pool: PgPool) {
+        assert_percentiles(pool, [0.0, 0.0, 5.0], true, [1.0, 1.0, 0.0]).await;
     }
 
     #[sqlx::test]
