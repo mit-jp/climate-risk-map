@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The merge queue waits on this run's checks. Without it, queued PRs never merge.
+  merge_group:
+    branches: [main]
 env:
   CARGO_TERM_COLOR: always
 
@@ -30,7 +33,6 @@ jobs:
         env:
           POSTGRES_USER: username
           POSTGRES_PASSWORD: password
-          POSTGRES_DB: database
         ports:
           - 5432:5432
 
@@ -59,8 +61,13 @@ jobs:
         if: steps.cache-sqlx.outputs.cache-hit == false
         run: cargo install sqlx-cli --force --version ${{ env.SQLX_VERSION }} --no-default-features --features "${{ env.SQLX_FEATURES }}"
 
+      # Postgres creates each new database as a copy of template1. Migrating
+      # template1 lets every #[sqlx::test] database start out migrated, instead
+      # of each one replaying all the migrations.
       - name: Migrate database
-        run: SKIP_DOCKER=true ./init_db.sh
+        run: |
+          DATABASE_NAME=template1 SKIP_DOCKER=true ./init_db.sh
+          sqlx database create
         working-directory: backend
 
       - name: 🔨 Build

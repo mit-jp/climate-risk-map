@@ -56,6 +56,7 @@ function shouldShowPdf(selectedMaps: MapVisualization[], isNormalized: boolean) 
     }
     return firstSelection !== undefined && firstSelection.map_type === MapType.Choropleth
 }
+
 function MapWrapper({
     allMapVisualizations,
     isNormalized,
@@ -152,8 +153,6 @@ function MapWrapper({
               })
             : undefined
     }, [data, maps, dataWeights, zoomTo, isNormalized, region, isStateLevelOnlyData, mismatched])
-    const dataSource =
-        maps[0] && selections[0] ? maps[0].sources[selections[0].dataSource] : undefined
     const getLegendTicks = (selectedMaps: MapVisualization[], isNormalized: boolean) =>
         isNormalized ? undefined : selectedMaps[0].legend_ticks
 
@@ -281,12 +280,19 @@ function MapWrapper({
                     <MapControls data={processedData} isNormalized={isNormalized} maps={maps} />
                 )}
                 <div id={TOUR_TARGET.dataDescription}>
-                    {maps[0] && (
-                        <DataDescription
-                            description={maps[0].description}
-                            dataSource={dataSource}
-                        />
-                    )}
+                    {maps.map((map) => {
+                        const selection = selections.find(
+                            (selection) => selection.mapVisualization === map.id
+                        )
+                        return (
+                            <DataDescription
+                                key={map.id}
+                                name={maps.length > 1 ? map.displayName : undefined}
+                                description={map.description}
+                                dataSource={selection && map.sources[selection.dataSource]}
+                            />
+                        )
+                    })}
                 </div>
             </div>
             <MapTooltip

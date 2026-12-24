@@ -436,22 +436,22 @@ mod tests {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn it_ranks_only_the_counties_values(pool: PgPool) {
         assert_percentiles(pool, [5.0, 10.0, 15.0], false, [0.0, 0.5, 1.0]).await;
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn zero_ranks_between_negative_and_positive_values(pool: PgPool) {
         assert_percentiles(pool, [-5.0, 0.0, 5.0], false, [0.0, 0.5, 1.0]).await;
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn tied_lowest_values_all_rank_highest_when_inverted(pool: PgPool) {
         assert_percentiles(pool, [0.0, 0.0, 5.0], true, [1.0, 1.0, 0.0]).await;
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn a_county_without_data_has_no_percentile(pool: PgPool) {
         let category = insert_metric(&pool, [0.0, 5.0, 10.0], false).await;
         let info = PercentileInfo {

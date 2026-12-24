@@ -1,17 +1,14 @@
 use actix_web::{middleware::Logger, web, App, HttpServer};
 use climate_risk_map::config::Config;
 use climate_risk_map::dao::Database;
-use climate_risk_map::{controller, AppState};
+use climate_risk_map::{controller, AppState, MIGRATOR};
 use env_logger::Env;
 use futures::future;
-use sqlx::migrate::{MigrateDatabase, Migrator};
+use sqlx::migrate::MigrateDatabase;
 use sqlx::{PgPool, Postgres};
 use std::error::Error;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
-
-/// The migrations directory, compiled into the binary.
-static MIGRATOR: Migrator = sqlx::migrate!();
 
 /// Only the dev server's .env sets this, so `dangerously-reset-database` can't wipe any other database.
 const ALLOW_RESET_VAR: &str = "ALLOW_DATABASE_RESET";

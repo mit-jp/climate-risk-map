@@ -3,15 +3,17 @@ import DescriptionText from './DescriptionText'
 import { DataSource } from './MapVisualization'
 
 function DataDescription({
+    name,
     description,
     dataSource,
 }: {
+    name?: string
     description: string
     dataSource?: DataSource
 }) {
     return (
         <details className={css.dataDescription}>
-            <summary>About the data</summary>
+            <summary>{name ? `About the ${name} data` : 'About the data'}</summary>
             <DescriptionText text={description} />
             {dataSource && (
                 <>
