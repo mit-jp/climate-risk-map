@@ -68,6 +68,14 @@ done
 
 export DATABASE_URL=postgres://${DATABASE_USER}:${DATABASE_PASSWORD}@localhost:${DATABASE_PORT}/${DATABASE_NAME}
 sqlx database create
+if [[ -z "${SKIP_SEED}" ]]
+then
+  # Later migrations run on the seeded rows, the way they will on production's.
+  sqlx migrate run --target-version 20210603214656
+  psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 \
+    -c "\copy geo_id (geography_type, id, name, parent_geography_type, parent_id, since, until) from seed/geo_id.csv csv header" \
+    -f seed/content.sql
+fi
 sqlx migrate run
 
 >&2 echo "Postgres has been migrated, and is ready to go."
