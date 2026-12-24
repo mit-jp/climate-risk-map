@@ -1,6 +1,6 @@
 use super::Table;
 use crate::model::dataset::{self, Creator, Dataset};
-use sqlx::postgres::PgQueryResult;
+use sqlx::{postgres::PgQueryResult, PgConnection};
 
 impl<'c> Table<'c, dataset::Dataset> {
     pub async fn find_duplicates(
@@ -106,7 +106,11 @@ impl<'c> Table<'c, dataset::Dataset> {
         .await
     }
 
-    pub async fn create(&self, dataset: &Creator) -> Result<dataset::Dataset, sqlx::Error> {
+    pub async fn create(
+        &self,
+        connection: &mut PgConnection,
+        dataset: &Creator,
+    ) -> Result<dataset::Dataset, sqlx::Error> {
         sqlx::query_as!(
             dataset::Dataset,
             "
@@ -120,7 +124,7 @@ impl<'c> Table<'c, dataset::Dataset> {
             dataset.units,
             dataset.geography_type,
         )
-        .fetch_one(&*self.pool)
+        .fetch_one(connection)
         .await
     }
 
